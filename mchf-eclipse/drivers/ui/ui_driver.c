@@ -94,6 +94,8 @@ static void     UiDriver_DisplayBandForFreq(uint32_t freq);
 
 static void     UiDriver_DisplayEncoderOneMode();
 static void     UiDriver_DisplayEncoderTwoMode();
+static bool     UiDriver_IsAgcBoxAdjustable();
+static uint8_t  UiDriver_EncoderTwoDefaultMode();
 static void     UiDriver_DisplayEncoderThreeMode();
 
 static void 	UiDriver_DisplayNoiseBlanker(bool encoder_active);
@@ -3699,17 +3701,12 @@ static void UiDriver_CheckEncoderTwo()
 					if(ts.dmod_mode != DEMOD_FM)	 	// is this *NOT* FM?  Change RF gain
 					{
 
-							if (agc_wdsp_conf.thresh_auto)
+							if (agc_wdsp_conf.thresh_auto == false)
 							{
-								// automatic AGC threshold: the encoder changes the trim (dB) added to the automatic value
-								agc_wdsp_conf.thresh_auto_trim = change_and_limit_int(agc_wdsp_conf.thresh_auto_trim,pot_diff_step,0,2*AGC_THRESH_AUTO_TRIM_MAX);
-								AudioAgc_AutoThresholdUpdate();
-							}
-							else
-							{
+								// with the automatic AGC threshold nothing is adjusted here
 								agc_wdsp_conf.thresh = change_and_limit_int(agc_wdsp_conf.thresh,pot_diff_step,AGC_THRESH_MIN,AGC_THRESH_MAX);
+								AudioDriver_AgcWdsp_Set();
 							}
-							AudioDriver_AgcWdsp_Set();
 					}
 					else	 		// it is FM - change squelch setting
 					{
@@ -3992,6 +3989,22 @@ static void UiDriver_DisplayEncoderOneMode()
 	}
 }
 
+/**
+ * @brief The AGC threshold box of encoder two can be adjusted unless the automatic AGC threshold is used (in FM the box is the squelch)
+ */
+static bool UiDriver_IsAgcBoxAdjustable()
+{
+	return (ts.dmod_mode == DEMOD_FM) || (agc_wdsp_conf.thresh_auto == false);
+}
+
+/**
+ * @brief Encoder two function selected by the DSP button when there is nothing to adjust for NR / manual notch / peak
+ */
+static uint8_t UiDriver_EncoderTwoDefaultMode()
+{
+	return UiDriver_IsAgcBoxAdjustable() ? ENC_TWO_MODE_RF_GAIN : ENC_TWO_MODE_SIG_PROC;
+}
+
 static bool UiDriver_IsApplicableEncoderTwoMode(uint8_t mode)
 {
 	bool retval = true;
@@ -4000,7 +4013,11 @@ static bool UiDriver_IsApplicableEncoderTwoMode(uint8_t mode)
 	case ENC_TWO_MODE_RF_GAIN:
 		// with the automatic AGC threshold there is nothing to adjust in the AGC box,
 		// so the encoder button does not select it any more (FM: this box is the squelch)
-		retval = (ts.dmod_mode == DEMOD_FM) || (agc_wdsp_conf.thresh_auto == false);
+		retval = UiDriver_IsAgcBoxAdjustable();
+		break;
+	case ENC_TWO_MODE_NR:
+		// the NR strength can only be adjusted when NR is on
+		retval = is_dsp_nr();
 		break;
 	case ENC_TWO_MODE_RTTY_SHIFT:
 		// only switch to rtty adjustment, if rtty enabled!
@@ -6232,7 +6249,7 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 
 	case DSP_SWITCH_OFF: // switch off everything
 		ts.dsp.active =  (ts.dsp.active & ~(DSP_NR_ENABLE|DSP_NOTCH_ENABLE|DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE));
-		ts.enc_two_mode = ENC_TWO_MODE_RF_GAIN;
+		ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
 		break;
 	case DSP_SWITCH_NR:
 		ts.dsp.active =  DSP_NR_ENABLE | (ts.dsp.active & ~(DSP_NOTCH_ENABLE|DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE));
@@ -6240,7 +6257,7 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 		break;
 	case DSP_SWITCH_NOTCH:
 		ts.dsp.active =  DSP_NOTCH_ENABLE | (ts.dsp.active & ~(DSP_NR_ENABLE|DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE));
-		ts.enc_two_mode = ENC_TWO_MODE_RF_GAIN;
+		ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
 		break;
 	case DSP_SWITCH_NR_AND_NOTCH:
 		ts.dsp.active =  DSP_NOTCH_ENABLE | DSP_NR_ENABLE | (ts.dsp.active & ~(DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE));
@@ -7567,6 +7584,13 @@ void UiDriver_TaskHandler_MainTasks()
 		switch(drv_state)
 		{
 		case STATE_S_METER:
+			// leave an encoder two function that has nothing to adjust any more
+			// (automatic AGC threshold switched on in the menu, NR switched off, ...)
+			if (ts.menu_mode == false && UiDriver_IsApplicableEncoderTwoMode(ts.enc_two_mode) == false)
+			{
+				ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
+				UiDriver_DisplayEncoderTwoMode();
+			}
 			// automatic AGC threshold, every 0.5 seconds
 			if (UiDriver_TimerExpireAndRewind(SCTimer_AGCAUTO,now,50))
 			{
