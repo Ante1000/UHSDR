@@ -182,7 +182,7 @@ const ulong tune_steps[T_STEP_MAX_STEPS] =
 		T_STEP_1HZ,
 		T_STEP_10HZ,
 		T_STEP_100HZ,
-		T_STEP_500HZ,
+		T_STEP_20HZ,
 		T_STEP_1KHZ,
 		T_STEP_5KHZ,
 		T_STEP_9KHZ,
@@ -1447,6 +1447,7 @@ static void UiDriver_PressHoldStep(uchar is_up)
 	{
 	case T_STEP_1HZ_IDX:	// 1Hz step size
 	case T_STEP_10HZ_IDX:	// 10Hz step size
+	case T_STEP_20HZ_IDX:	// 20Hz step size (CW only)
 		minus_idx = T_STEP_1HZ_IDX;		// use 1 Hz as small step size
 		plus_idx = T_STEP_1KHZ_IDX;		// use 1 kHz as large step size
 		break;
@@ -1624,7 +1625,10 @@ void UiDriver_DisplayFreqStepSize()
 	const int32_t digit_idx = pow10%3;
 
 	const char* stepUnitPrefix[] = { "","k","M","G","T"};
-	snprintf(step_name,10,"%d%sHz",(int)(df.tuning_step/exp10((digit_group)*3)), stepUnitPrefix[digit_group]);
+	const int32_t step_value = (int)(df.tuning_step/exp10((digit_group)*3));
+	// "100 Hz", "10 kHz", but "100kHz" without space since there is no room for it
+	const char* step_sep = (digit_group > 0 && step_value >= 100) ? "" : " ";
+	snprintf(step_name,10,"%d%s%sHz",(int)step_value, step_sep, stepUnitPrefix[digit_group]);
 
 	UiLcdHy28_PrintTextCentered(ts.Layout->TUNE_STEP.x,ts.Layout->TUNE_STEP.y,ts.Layout->TUNE_STEP.w,step_name,color,stepsize_background,0);
 
@@ -2262,9 +2266,9 @@ static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uin
         // which of the 2 positions our bar will have
         const uint16_t ypos = meterId==METER_TOP?(ts.Layout->SM_IND.y + 28):(ts.Layout->SM_IND.y + 51 - BTM_MINUS);
         // segment line, the segments start at ypos - 3 and extend downwards:
-        // S-meter (top) bar is 2 pixels higher than the original 3 pixels, the lower (ALC etc.) bar 1 pixel
-        const uint8_t v_s = (meterId == METER_TOP) ? 5 : 4; // segment length
-        const uint8_t v_s_top = 3; // distance of the segment start above ypos
+        // S-meter (top) bar is 2 pixels higher than the original 3 pixels, the lower (ALC etc.) bar 2 pixels (1 down, 1 up)
+        const uint8_t v_s = 5; // segment length (both bars)
+        const uint8_t v_s_top = (meterId == METER_TOP) ? 3 : 4; // distance of the segment start above ypos, lower bar is 1 pixel taller upwards
 
 		for(int i = from; i < to; i++)
 		{
@@ -2721,25 +2725,39 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 {
     const int8_t step = is_up ? +1 : -1;
 
-	int32_t idx = df.selected_idx;
+	// the order in which the tuning steps are offered; steps not listed here (500 Hz, 5 kHz) are disabled
+	static const uint8_t step_order[] =
+	{
+			T_STEP_1HZ_IDX, T_STEP_10HZ_IDX, T_STEP_20HZ_IDX, T_STEP_100HZ_IDX, T_STEP_1KHZ_IDX,
+			T_STEP_9KHZ_IDX, T_STEP_10KHZ_IDX, T_STEP_100KHZ_IDX, T_STEP_1MHZ_IDX, T_STEP_10MHZ_IDX
+	};
 
-	int8_t idx_limit = T_STEP_MAX_STEPS;
+	int32_t count = sizeof(step_order)/sizeof(*step_order);
 
 	if((!ts.xvtr_adjust_flag) && (!ts.xverter_mode))
 	{
 		// are we NOT in "transverter adjust" or transverter mode *NOT* on?
-		idx_limit = T_STEP_1MHZ_IDX;
+		count = 8;  // everything up to and including 100 kHz
 	}
 
-	idx = (idx + step + idx_limit) % idx_limit;
-
-	// 500Hz and 5kHz steps are disabled (kept in the table only to keep stored EEPROM step indexes valid),
-	// 9kHz step only on MW and LW, skip otherwise
-	while(idx == T_STEP_500HZ_IDX || idx == T_STEP_5KHZ_IDX
-			|| (idx == T_STEP_9KHZ_IDX && ((df.tune_old) > 1600001)))
+	int32_t pos = 0;
+	for (int32_t i = 0; i < count; i++)
 	{
-			idx = (idx + step + idx_limit) % idx_limit;
+		if (step_order[i] == df.selected_idx)
+		{
+			pos = i;
+			break;
+		}
 	}
+
+	uint8_t idx;
+	do
+	{
+		pos = (pos + step + count) % count;
+		idx = step_order[pos];
+		// 20 Hz step only in CW mode, 9 kHz step only on MW and LW
+	} while ((idx == T_STEP_20HZ_IDX && ts.dmod_mode != DEMOD_CW)
+			|| (idx == T_STEP_9KHZ_IDX && ((df.tune_old) > 1600001)));
 
 	df.tuning_step	= tune_steps[idx];
 	df.selected_idx = idx;
@@ -4924,7 +4942,7 @@ static void UiDriver_PowerDownCleanup(bool saveConfiguration)
 		UiConfiguration_SaveEepromValues();     // save EEPROM values
 	}
 
-	HAL_Delay(3000);
+	HAL_Delay(1500);
 }
 
 
@@ -6439,7 +6457,7 @@ static void UiAction_SaveConfigurationToMemory()
 	{
 		UiDriver_DisplayMessageStart();
 		UiDriver_SaveConfiguration();
-		HAL_Delay(3000);
+		HAL_Delay(1500);
         UiDriver_DisplayMessageStop();
 
 		ts.menu_var_changed = 0;                    // clear "EEPROM SAVE IS NECESSARY" indicators
@@ -6590,7 +6608,8 @@ static void UiAction_ChangeTuningStepUpOrDown()
  */
 static void UiAction_ToggleTuningStep10kHz100Hz()
 {
-	df.selected_idx = (df.selected_idx == T_STEP_10KHZ_IDX) ? T_STEP_100HZ_IDX : T_STEP_10KHZ_IDX;
+	// any step other than 100 Hz -> 100 Hz first, from 100 Hz -> 10 kHz
+	df.selected_idx = (df.selected_idx == T_STEP_100HZ_IDX) ? T_STEP_10KHZ_IDX : T_STEP_100HZ_IDX;
 	df.tuning_step = tune_steps[df.selected_idx];
 	UiDriver_DisplayFreqStepSize();
 }

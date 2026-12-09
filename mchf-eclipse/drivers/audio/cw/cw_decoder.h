@@ -12,6 +12,7 @@
 #define CW_DECODER_BLOCKSIZE_MAX		128
 #define CW_DECODER_BLOCKSIZE_DEFAULT	88
 
+#define CW_DECODER_THRESH_AUTO			0		// threshold value 0 means: adapt threshold automatically to the received signal
 #define CW_DECODER_THRESH_MIN			1000
 #define CW_DECODER_THRESH_MAX			50000
 #define CW_DECODER_THRESH_DEFAULT		32000

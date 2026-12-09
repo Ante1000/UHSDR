@@ -1834,14 +1834,30 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     }
 
     case MENU_CW_DECODER_THRESH:   //
+    {
+        // value 0 = "Auto", then it goes on with CW_DECODER_THRESH_MIN ... CW_DECODER_THRESH_MAX
+        const uint32_t old_thresh = cw_decoder_config.thresh;
         var_change = UiDriverMenuItemChangeUInt32(var, mode, &cw_decoder_config.thresh,
-                                               CW_DECODER_THRESH_MIN,
+                                               CW_DECODER_THRESH_AUTO,
                                                CW_DECODER_THRESH_MAX,
                                                CW_DECODER_THRESH_DEFAULT,
                                                500
                                               );
-        snprintf(options,32, "  %u", (unsigned int)cw_decoder_config.thresh);
+        if (cw_decoder_config.thresh > CW_DECODER_THRESH_AUTO && cw_decoder_config.thresh < CW_DECODER_THRESH_MIN)
+        {
+            // skip the unused values between Auto and the minimum value
+            cw_decoder_config.thresh = (old_thresh == CW_DECODER_THRESH_AUTO) ? CW_DECODER_THRESH_MIN : CW_DECODER_THRESH_AUTO;
+        }
+        if (cw_decoder_config.thresh == CW_DECODER_THRESH_AUTO)
+        {
+            txt_ptr = "Auto";
+        }
+        else
+        {
+            snprintf(options,32, "  %u", (unsigned int)cw_decoder_config.thresh);
+        }
         break;
+    }
 
 
 //ts.cw_decode_average - wieviele Goertzel-Sch�tzwerte werden in einem
