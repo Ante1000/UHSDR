@@ -3699,7 +3699,16 @@ static void UiDriver_CheckEncoderTwo()
 					if(ts.dmod_mode != DEMOD_FM)	 	// is this *NOT* FM?  Change RF gain
 					{
 
-							agc_wdsp_conf.thresh = change_and_limit_int(agc_wdsp_conf.thresh,pot_diff_step,-20,120);
+							if (agc_wdsp_conf.thresh_auto)
+							{
+								// automatic AGC threshold: the encoder changes the trim (dB) added to the automatic value
+								agc_wdsp_conf.thresh_auto_trim = change_and_limit_int(agc_wdsp_conf.thresh_auto_trim,pot_diff_step,0,2*AGC_THRESH_AUTO_TRIM_MAX);
+								AudioAgc_AutoThresholdUpdate();
+							}
+							else
+							{
+								agc_wdsp_conf.thresh = change_and_limit_int(agc_wdsp_conf.thresh,pot_diff_step,AGC_THRESH_MIN,AGC_THRESH_MAX);
+							}
 							AudioDriver_AgcWdsp_Set();
 					}
 					else	 		// it is FM - change squelch setting
@@ -4335,14 +4344,23 @@ static void UiDriver_DisplayRfGain(bool encoder_active)
 	if(ts.dmod_mode != DEMOD_FM) // NOT FM
 	{
 		label = "AGC";
-		value = agc_wdsp_conf.thresh;
+		value = AudioAgc_GetThresh();
 	}
 	else // use SQL for FM
 	{
 		label = "SQL";
 		value = ts.fm_sql_threshold;
 	}
-	snprintf(temp,5," %02ld",value);
+	if (ts.dmod_mode != DEMOD_FM && agc_wdsp_conf.thresh_auto)
+	{
+		// automatic threshold: show the value in use, "A" marks the automatic mode
+		snprintf(temp,5,"A%02ld",value);
+		color = encoder_active?Cyan:Grey;
+	}
+	else
+	{
+		snprintf(temp,5," %02ld",value);
+	}
 
 	UiDriver_EncoderDisplay(0,1,label, encoder_active, temp, color);
 
@@ -7176,6 +7194,7 @@ typedef enum {
 	SCTimer_MAIN, // 4 * 10ms
 	SCTimer_LEDBLINK, // 64 * 10ms
     SCTimer_SAM, // 25 * 10ms
+    SCTimer_AGCAUTO, // 50 * 10ms
 	SCTimer_NUM
 } SysClockTimers;
 
@@ -7533,6 +7552,18 @@ void UiDriver_TaskHandler_MainTasks()
 		switch(drv_state)
 		{
 		case STATE_S_METER:
+			// automatic AGC threshold, every 0.5 seconds
+			if (UiDriver_TimerExpireAndRewind(SCTimer_AGCAUTO,now,50))
+			{
+				if (AudioAgc_AutoThresholdUpdate())
+				{
+					AudioDriver_AgcWdsp_Set();
+					if (ts.menu_mode == false)
+					{
+						UiDriver_DisplayRfGain(ts.enc_two_mode == ENC_TWO_MODE_RF_GAIN);
+					}
+				}
+			}
 		    // we update all the meters (either TX or RX) no more than 25 times a second
 			if (UiDriver_TimerExpireAndRewind(SCTimer_SMETER,now,4))
 			{

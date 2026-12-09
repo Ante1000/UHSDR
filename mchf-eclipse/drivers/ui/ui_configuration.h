@@ -617,7 +617,9 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_NR_ASNR                              434     // spectral NR: active SNR in dB (Debug/Exper. menu "NR asnr")
 #define EEPROM_DYN_TUNE_ACCEL                       435     // factor for faster VFO tuning when turning fast, see variable "dyn_tune_accel"
 #define EEPROM_LCD_BRIGHTNESS                       436     // LCD backlight dimming level, see variable "lcd_backlight_brightness"
-#define EEPROM_FIRST_UNUSED                         437		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_AGC_THRESH_AUTO                      437     // automatic AGC threshold on/off
+#define EEPROM_AGC_THRESH_AUTO_TRIM                 438     // user correction (dB) of the automatic AGC threshold
+#define EEPROM_FIRST_UNUSED                         439		// change this if new value ids are introduced, must be correct at any time
 
 #define MAX_VAR_ADDR (EEPROM_FIRST_UNUSED - 1)
 

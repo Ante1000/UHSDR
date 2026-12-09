@@ -15,12 +15,27 @@
 #include "audio_agc.h"
 #include "audio_driver.h" // ADC_CLIP_WARN_THRESHOLD
 #include "uhsdr_math.h"
+#include "uhsdr_board.h"
 
 #define AGC_WDSP_RB_SIZE ((AUDIO_SAMPLE_RATE/1000)*4) // max buffer size based on max sample rate to be supported
 // this translates to 192 at 48k SPS. We have FM using the AGC at full sampling speed
 
 
 agc_wdsp_params_t agc_wdsp_conf;
+
+// Automatic AGC threshold (AGC knee):
+// the AGC threshold should be just above the band noise. Here the noise level is estimated from the audio
+// before the AGC by a very slow quantile tracker (10% quantile of the block level, the speech itself
+// hardly influences it) and the threshold is derived from it (see AudioAgc_AutoThresholdUpdate).
+#define AGC_AUTO_TAU_SECONDS        10.0    // time constant of the noise tracker
+#define AGC_AUTO_QUANTILE           0.1     // the tracker follows this quantile of the block level
+#define AGC_AUTO_SETTLE_SECONDS     10.0    // after switching on, the manual threshold is used for this time
+#define AGC_AUTO_PEAK_FACTOR        3.8     // noise peak level (as seen by the AGC) relative to the tracker value
+#define AGC_AUTO_MARGIN             1.3     // threshold is placed this factor (2.3 dB) above the noise peak level
+#define AGC_AUTO_MAX_STEP_DB        2       // threshold change per update (every 0.5 s) at most
+
+static float32_t agc_auto_noise = 0.0;      // tracked noise level (mean absolute value per block)
+static float32_t agc_auto_seconds = 0.0;    // time since the tracker was started
 
 typedef struct
 {
@@ -282,7 +297,7 @@ loadWcpAGC(a);
     //  max_gain = out_target / var_gain * powf (10.0, (thresh + noise_offset) / 20.0));
     agc_wdsp.tau_hang_decay = (float32_t)agc_wdsp_conf.tau_hang_decay / 1000.0;
     agc_wdsp.tau_decay = (float32_t)agc_wdsp_conf.tau_decay[agc_wdsp_conf.mode] / 1000.0;
-    agc_wdsp.max_gain = pow10f ((float32_t)agc_wdsp_conf.thresh / 20.0);
+    agc_wdsp.max_gain = pow10f ((float32_t)AudioAgc_GetThresh() / 20.0);
     agc_wdsp.fixed_gain = agc_wdsp.max_gain / 10.0;
     // attack_buff_size is 48 for sample rate == 12000 and
     // 96 for sample rate == 24000
@@ -351,6 +366,41 @@ void AudioAgc_RunAgcWdsp(int16_t blockSize, float32_t (*agcbuffer)[AUDIO_BLOCK_S
     // Be careful: the original source code has no comments,
     // all comments added by DD4WH, February 2017: comments could be wrong, misinterpreting or highly misleading!
     //
+    if (agc_wdsp_conf.thresh_auto)
+    {
+        // noise level tracker, uses the (decimated) audio before the AGC
+        float32_t level = 0.0;
+        for (uint16_t i = 0; i < blockSize; i++)
+        {
+            level += fabsf(agcbuffer[0][i]);
+        }
+        level /= blockSize;
+
+        const float32_t block_seconds = (float32_t)blockSize / agc_wdsp.sample_rate;
+        if (agc_auto_noise <= 0.0)
+        {
+            agc_auto_noise = level;
+            agc_auto_seconds = 0.0;
+        }
+        const float32_t c = block_seconds / AGC_AUTO_TAU_SECONDS;
+        if (level > agc_auto_noise)
+        {
+            agc_auto_noise *= (1.0 + c * AGC_AUTO_QUANTILE);
+        }
+        else
+        {
+            agc_auto_noise *= (1.0 - c * (1.0 - AGC_AUTO_QUANTILE));
+        }
+        if (agc_auto_seconds < 1000.0)
+        {
+            agc_auto_seconds += block_seconds;
+        }
+    }
+    else
+    {
+        agc_auto_noise = 0.0; // restart the tracker when the automatic threshold is switched on again
+    }
+
     if (agc_wdsp_conf.mode == 5)  // AGC OFF
     {
         for (uint16_t i = 0; i < blockSize; i++)
@@ -592,4 +642,75 @@ void AudioAgc_RunAgcWdsp(int16_t blockSize, float32_t (*agcbuffer)[AUDIO_BLOCK_S
             }
         }
     }
+}
+
+
+/**
+ * @returns the AGC threshold in dB which is currently used (automatic or manually set)
+ */
+int AudioAgc_GetThresh()
+{
+    return agc_wdsp_conf.thresh_auto ? agc_wdsp_conf.thresh_effective : agc_wdsp_conf.thresh;
+}
+
+/**
+ * @brief Calculates the automatic AGC threshold. Call regularly (about every 0.5 s) from the user interface loop.
+ *
+ * The threshold (the "knee" of the AGC) is set just above the averaged band noise level:
+ * min_volts (the level below which the AGC applies its maximum gain) = noise peak level * margin,
+ * and max_gain = out_target / (var_gain * min_volts). The user trim is added in dB.
+ * The threshold is moved by at most one dB per call, so it never jumps.
+ * Only used in SSB and CW, with AM / FM / digital modes the manually set threshold is used.
+ *
+ * @returns true if the effective threshold has changed, the caller has to call AudioDriver_AgcWdsp_Set() then
+ */
+bool AudioAgc_AutoThresholdUpdate()
+{
+    const int old_thresh = AudioAgc_GetThresh();
+    const bool mode_ok = ts.dmod_mode == DEMOD_USB || ts.dmod_mode == DEMOD_LSB || ts.dmod_mode == DEMOD_CW;
+
+    if (agc_wdsp_conf.thresh_auto == 0 || mode_ok == false || agc_wdsp_conf.mode == 5)
+    {
+        // no automatic threshold, stay in sync with the manual value
+        agc_wdsp_conf.thresh_effective = agc_wdsp_conf.thresh;
+        if (mode_ok == false)
+        {
+            agc_auto_noise = 0.0; // the noise tracker is not valid for AM / FM / digital modes, restart it for SSB / CW
+        }
+    }
+    else if (agc_auto_noise > 0.0 && agc_auto_seconds >= AGC_AUTO_SETTLE_SECONDS && agc_wdsp.initialised)
+    {
+        const float32_t noise_peak = agc_auto_noise * AGC_AUTO_PEAK_FACTOR;
+        const float32_t min_volts_wanted = noise_peak * AGC_AUTO_MARGIN;
+        float32_t thresh_db = 20.0 * log10f(agc_wdsp.out_target / (agc_wdsp.var_gain * min_volts_wanted));
+        thresh_db += AGC_THRESH_AUTO_TRIM_DB(agc_wdsp_conf);
+
+        int target = (int)floorf(thresh_db + 0.5);
+        if (target < AGC_THRESH_MIN)
+        {
+            target = AGC_THRESH_MIN;
+        }
+        else if (target > AGC_THRESH_MAX)
+        {
+            target = AGC_THRESH_MAX;
+        }
+
+        int delta = target - agc_wdsp_conf.thresh_effective;
+        if (delta > AGC_AUTO_MAX_STEP_DB)
+        {
+            delta = AGC_AUTO_MAX_STEP_DB;
+        }
+        else if (delta < -AGC_AUTO_MAX_STEP_DB)
+        {
+            delta = -AGC_AUTO_MAX_STEP_DB;
+        }
+        agc_wdsp_conf.thresh_effective += delta;
+    }
+    else
+    {
+        // tracker not settled yet, use the manual threshold in the meantime
+        agc_wdsp_conf.thresh_effective = agc_wdsp_conf.thresh;
+    }
+
+    return AudioAgc_GetThresh() != old_thresh;
 }

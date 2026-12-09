@@ -28,14 +28,18 @@
 - Short press: toggle NR on/off.
 - Long press: cycle through the full DSP mode list (NR / notch / auto-notch / ...) without PEAK; in CW mode the long press only toggles PEAK.
 
-## 6. CW decoder
+## 6. AGC threshold (the "AGC" box next to the NB/DSP box)
+- The value in this box is the AGC threshold (knee) in dB: signals weaker than the level it corresponds to are not amplified further. It should sit just above the band noise, which differs between bands and antennas.
+- New menu item *AGC WDSP Thresh Auto* (default OFF). When ON, in SSB and CW the threshold is set automatically from a very slow (10 s) estimate of the noise level before the AGC (10 % quantile, speech pauses do not disturb it), placed 2.3 dB above the noise peak level and moved by at most 2 dB per 0.5 s. The box shows "A" and the value in use (e.g. "A27"), the encoder then changes a correction of -20 ... +20 dB. In AM, FM, digital modes and with AGC off the manual threshold is used; the first 10 s after switching on the manual value is used while the estimate settles. Two new EEPROM ids 437/438 (on/off, correction).
+
+## 7. CW decoder
 - *Signal threshold* in the CW menu can be set to **Auto** (the value below the fixed range, turn the menu value down from 1000). The threshold then follows the averaged noise level (slow 30 % quantile tracker) and the signal peak level instead of using a fixed number: it is at least 5.5 times the noise level and at least 35 % of the decaying peak level, with hysteresis. Checked with a simulation of a keyed tone in white noise: stable decoding from about 10 dB SNR, no false keying on noise only. The fixed values 1000-50000 work as before.
 
-## 7. Menu
+## 8. Menu
 - Menu groups are collapsed when leaving the menu (`UiMenu_CollapseAllGroups`), cursor starts at the top again.
 - LCD backlight brightness is now a menu item (levels 1-6) and stored in EEPROM (new EEPROM ids 435 dynamic tune accel, 436 LCD brightness; existing ids unchanged, `EEPROM_FIRST_UNUSED` = 437). Brightness is no longer changed by pressing the encoder.
 
-## 8. Display
+## 9. Display
 - Supply voltage: green 11-14 V, yellow below 11 V, red above 14 V.
 - Memory/band label: "Bnd 20m" style in orange.
 - S-meter bar 2 px taller downwards, the lower (ALC/power) bar 2 px taller (1 px down, 1 px up).

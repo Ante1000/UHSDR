@@ -1115,6 +1115,15 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         snprintf(options, 32, "  %ddB", agc_wdsp_conf.thresh);
         break;
 
+    case MENU_AGC_WDSP_THRESH_AUTO:
+        var_change = UiDriverMenuItemChangeEnableOnOff(var, mode, &agc_wdsp_conf.thresh_auto, 0, options, &clr);
+        if(var_change)
+        {
+            agc_wdsp_conf.thresh_effective = agc_wdsp_conf.thresh; // start from the manual value
+            AudioDriver_AgcWdsp_Set();
+        }
+        break;
+
     case MENU_AGC_WDSP_HANG_THRESH:      //
         var_change = UiDriverMenuItemChangeInt(var, mode, &agc_wdsp_conf.hang_thresh,
                                             -20,
