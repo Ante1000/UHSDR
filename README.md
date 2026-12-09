@@ -18,22 +18,28 @@
 ## 4. Tuning / VFO
 - Dynamic VFO acceleration is now cutomisable (new menu item "Dynamic Tune accel", 1-10, default 2, stored in EEPROM).
 - 500 Hz and 5 kHz (and 9 kHz above MW) steps removed from the step selection; stored indexes of removed steps are remapped on config load (500 Hz -> 100 Hz, 5 kHz -> 1 kHz).
-- VFO encoder / PWR button: short press toggles the tuning step 10 kHz <-> 100 Hz (long press still power-off hold).
-- button F6 (that was inactive before) set the step to 100 Hz and jump to the band centre frequency (table of default frequencies for 160 m ... 6 m, not active in transverter mode). Button F6 in the menu folds/unfolds the settings group under the cursor.
+- VFO encoder / PWR button: short press selects 100 Hz when the step is anything else, and 10 kHz when it already is 100 Hz (long press still power-off hold).
+- New **20 Hz tuning step**, offered in CW mode only (it reuses the slot of the removed 500 Hz step and is not stored in the EEPROM).
+- The step size is shown as "100 Hz", "10 kHz" (and "100kHz" without space, because there is no room).
+- The OVI40 buttons F6, L1 and E4 (the physical 6th button; the button test screen shows it as "E4") set the step to 100 Hz and jump to the band centre frequency (table of default frequencies for 160 m ... 6 m, not active in transverter mode). In the menu they fold/unfold the settings group under the cursor.
 - Fixed the logical button label table in `uhsdr_keypad.c` so that it has the same order as the `BUTTON_*` enum (the input test screen displayed wrong names for F6/E1-E4).
 
 ## 5. DSP button (G2)
 - Short press: toggle NR on/off.
 - Long press: cycle through the full DSP mode list (NR / notch / auto-notch / ...) without PEAK; in CW mode the long press only toggles PEAK.
 
-## 6. Menu
+## 6. CW decoder
+- *Signal threshold* in the CW menu can be set to **Auto** (the value below the fixed range, turn the menu value down from 1000). The threshold then follows the averaged noise level (slow 30 % quantile tracker) and the signal peak level instead of using a fixed number: it is at least 5.5 times the noise level and at least 35 % of the decaying peak level, with hysteresis. Checked with a simulation of a keyed tone in white noise: stable decoding from about 10 dB SNR, no false keying on noise only. The fixed values 1000-50000 work as before.
+
+## 7. Menu
 - Menu groups are collapsed when leaving the menu (`UiMenu_CollapseAllGroups`), cursor starts at the top again.
 - LCD backlight brightness is now a menu item (levels 1-6) and stored in EEPROM (new EEPROM ids 435 dynamic tune accel, 436 LCD brightness; existing ids unchanged, `EEPROM_FIRST_UNUSED` = 437). Brightness is no longer changed by pressing the encoder.
 
-## 7. Display
+## 8. Display
 - Supply voltage: green 11-14 V, yellow below 11 V, red above 14 V.
 - Memory/band label: "Bnd 20m" style in orange.
-- S-meter bar 2 px taller downwards, the lower (ALC/power) bar 1 px taller.
+- S-meter bar 2 px taller downwards, the lower (ALC/power) bar 2 px taller (1 px down, 1 px up).
+- The "settings saved" message is shown for 1.5 s instead of 3 s.
 
 ## Notes
 - No changes to the TX path.
@@ -77,34 +83,9 @@ the commits here](https://github.com/df8oe/mchf-github/commits/active-devel).
 You can find descriptions of menus and operating hints at [our WIKI](https://github.com/df8oe/UHSDR/wiki/)
 All this is bundled in [startup page](https://df8oe.github.io/UHSDR/).
 
-## About this fork (Ante1000/UHSDR)
+## Building the OVI40 F7 firmware
 
-This fork of [df8oe/UHSDR](https://github.com/df8oe/UHSDR) (branch `active-devel`) is based on firmware 2.12.2 and
-is used and tested on an **OVI40 (STM32F7)** transceiver. It adds the following changes on top of the upstream code.
-Nothing in the TX path was changed, and flashing it does not erase the settings and calibration stored in the EEPROM
-(new settings use new, previously unused EEPROM ids 432-436).
-
-**Receive / DSP**
-- Spectral noise reduction: far less "musical noise", NR strength 1-20, NR smoothing settings (beta, asnr, smooth width/threshold) are stored in the EEPROM, smooth width up to 10.
-- New noise blanker working on the IQ signal before filtering (the old post-filter blanker is kept behind `USE_POST_FILTER_NOISE_BLANKER`).
-- DSP button (G2): short press toggles NR, long press steps through the DSP modes (without PEAK; in CW the long press toggles PEAK only).
-- CW decoder: *Signal threshold* in the CW menu can be set to **Auto**. The threshold then follows the averaged noise level and the signal peak level of the received signal.
-
-**Tuning and buttons**
-- Dynamic VFO acceleration (menu item *Dynamic Tune accel*, 1-10).
-- The 500 Hz and 5 kHz steps are removed; a **20 Hz step** is offered in CW mode only.
-- VFO encoder button: any step other than 100 Hz switches to 100 Hz, a second press selects 10 kHz.
-- OVI40 buttons F6 / L1 / E4 (the physical 6th button): step 100 Hz and jump to the band centre frequency; in the menu they fold/unfold the menu group under the cursor. The names in the button test screen were corrected.
-- The step size is shown as "100 Hz", "10 kHz" (but "100kHz").
-
-**Display and menu**
-- Menu groups collapse when the menu is left.
-- LCD brightness (levels 1-6) is a menu item and is stored in the EEPROM.
-- Supply voltage colours: green 11-14 V, yellow below 11 V, red above 14 V; band label "Bnd 20m" in orange.
-- Taller S-meter and lower (ALC/SWR/...) bar, spectrum Magnify freeze fixed.
-- The "settings saved" message is shown for 1.5 s instead of 3 s.
-
-**Building the OVI40 F7 firmware** (GNU Arm Embedded toolchain 10.x, GNU make), in an empty directory below `mchf-eclipse/build`:
+With the GNU Arm Embedded toolchain 10.x and GNU make, run in an empty directory below `mchf-eclipse/build`:
 
     make -f ../../Makefile ROOTLOC=../.. BUILDFOR="F7" TRX_ID="ovi40" TRX_NAME="OVI40" \
          CONFIGFLAGS="-DUI_BRD_OVI40 -DRF_BRD_MCHF -DRF_BRD_OVI40" all
