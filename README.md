@@ -1,4 +1,4 @@
-<div align="center"><h1><b>Improvements by Ales F4VTS</b></h1></div>
+<div align="center"><h1><b>Improvements by Alex F4VTS</b></h1></div>
 # SPARROW TRX by SP3OSJ / OVI40 F7: noise reduction fixes, IQ noise blanker, UI/usability improvements
 
 ## 1. Noise reduction (spectral NR)
