@@ -342,11 +342,11 @@ static void CW_Decode_exe(void)
 		const float32_t seconds_to_samples = ONE_SECOND;
 		if (cw_auto_level > cw_auto_peak)
 		{
-			cw_auto_peak += (cw_auto_level - cw_auto_peak) / fmaxf(0.02 * seconds_to_samples, 1.5);
+			cw_auto_peak += (cw_auto_level - cw_auto_peak) / fmaxf(0.05 * seconds_to_samples, 1.5);
 		}
 		else
 		{
-			cw_auto_peak += (cw_auto_level - cw_auto_peak) / (3.0 * seconds_to_samples);
+			cw_auto_peak += (cw_auto_level - cw_auto_peak) / (1.0 * seconds_to_samples);   // 1 s: follows a weaker new signal within 1-2 s (3 s needed ~3 s in the simulation)
 		}
 
 		float32_t auto_thresh = CW_AUTO_NOISE_FACTOR * cw_auto_noise;
