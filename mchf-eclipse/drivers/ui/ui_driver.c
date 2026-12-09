@@ -95,6 +95,7 @@ static void     UiDriver_DisplayBandForFreq(uint32_t freq);
 static void     UiDriver_DisplayEncoderOneMode();
 static void     UiDriver_DisplayEncoderTwoMode();
 static bool     UiDriver_IsAgcBoxAdjustable();
+static const char* UiDriver_GetAgcModeLabel();
 static uint8_t  UiDriver_EncoderTwoDefaultMode();
 static void     UiDriver_DisplayEncoderThreeMode();
 
@@ -3718,19 +3719,8 @@ static void UiDriver_CheckEncoderTwo()
 
 					// Update DSP/NB setting
 				case ENC_TWO_MODE_SIG_PROC:
-						// Signal processor setting
-						// this is AGC setting OR noise blanker setting
-						if(is_dsp_nb()) // noise blanker is active (ts.nb_setting > 0)
-						{
-							ts.dsp.nb_setting = change_and_limit_uint(ts.dsp.nb_setting,pot_diff_step,0,MAX_NB_SETTING);
-						}
-						else // AGC mode setting
-						{
-							//                    ts.agc_wdsp.tau_decay = change_and_limit_int(ts.agc_wdsp.tau_decay,pot_diff_step * 100,100,5000);
-							agc_wdsp_conf.mode = change_and_limit_uint(agc_wdsp_conf.mode,pot_diff_step,0,5);
-							agc_wdsp_conf.switch_mode = 1; // set flag, so that mode switching really takes place in AGC_prep
-							AudioDriver_AgcWdsp_Set();
-						}
+						// noise blanker strength (the NB is switched on and off with a long press of the encoder button)
+						ts.dsp.nb_setting = change_and_limit_uint(ts.dsp.nb_setting,pot_diff_step,0,MAX_NB_SETTING);
 					UiDriver_DisplayNoiseBlanker(1);
 					break;
 				case ENC_TWO_MODE_NR:
@@ -4356,6 +4346,12 @@ static void UiDriver_DisplayLineInModeAndGain(bool encoder_active)
 	UiDriver_EncoderDisplay(1,2,txt, encoder_active, txt_buf, color);
 }
 
+static const char* UiDriver_GetAgcModeLabel()
+{
+	static const char* const labels[] = { "vLO", "LON", "SLO", "MED", "FAS", "OFF" };
+	return (agc_wdsp_conf.mode < 6) ? labels[agc_wdsp_conf.mode] : "???";
+}
+
 static void UiDriver_DisplayRfGain(bool encoder_active)
 {
 	uint32_t color = encoder_active?White:Grey;
@@ -4365,7 +4361,7 @@ static void UiDriver_DisplayRfGain(bool encoder_active)
 	int32_t value;
 	if(ts.dmod_mode != DEMOD_FM) // NOT FM
 	{
-		label = "AGC";
+		label = UiDriver_GetAgcModeLabel();   // AGC time constant (changed by a long press of the encoder button while this box is selected)
 		value = AudioAgc_GetThresh();
 	}
 	else // use SQL for FM
@@ -4411,63 +4407,20 @@ uint32_t UiDriver_GetNBColor()
 //* Output Parameters   :
 //* Functions called    :
 //*----------------------------------------------------------------------------
-static void UiDriver_DisplayNoiseBlanker(bool encoder_active)
+static void UiDriver_DisplayNoiseBlanker(bool encoder_selected)
 {
-	uint32_t 	color = encoder_active?White:Grey;
-	char	temp[5];
-	const char *label, *val_txt;
-	int32_t value = 0;
-//	bool is_active = false;
-	//label = "NB";
-	//    label = "DEC";
-//#if 0
-		//
-		// Noise blanker settings display
-		//
-		if(is_dsp_nb())	 	// is noise blanker to be displayed
-		{
-			if(encoder_active)
-			{
-			    color = UiDriver_GetNBColor();
-			}
-			label = "NB";
-			value = ts.dsp.nb_setting;
-			snprintf(temp,5,"%3ld",value);
-			val_txt = temp;
-		}
+	// the box is orange (like a selected box) as long as the noise blanker is active (flag on and strength > 0),
+	// otherwise it is grey. The value is white if the encoder is changing it (box selected) or the NB is active.
+	const bool nb_active = is_dsp_nb_active();
+	uint32_t color = (encoder_selected || nb_active)?White:Grey;
+	char temp[5];
 
-		else
-		{
-//#endif
-			switch(agc_wdsp_conf.mode)
-			{
-			case 0:
-				label = "vLO";
-				break;
-			case 1:
-				label = "LON";
-				break;
-			case 2:
-				label = "SLO";
-				break;
-			case 3:
-				label = "MED";
-				break;
-			case 4:
-				label = "FAS";
-				break;
-			case 5:
-				label = "OFF";
-				break;
-			default:
-				label = "???";
-				break;
-			}
-			value = (int32_t)(agc_wdsp_conf.tau_decay[agc_wdsp_conf.mode] / 10.0);
-			snprintf(temp,5,"%3ld",value);
-			val_txt = temp;
-		}
-		UiDriver_EncoderDisplay(1,1,label, encoder_active, val_txt, color);
+	if (encoder_selected || nb_active)
+	{
+		color = UiDriver_GetNBColor();
+	}
+	snprintf(temp,5,"%3ld",(long)ts.dsp.nb_setting);
+	UiDriver_EncoderDisplay(1,1,"NB", nb_active, temp, color);
 }
 
 #define NOTCH_DELTA_Y (2*ENC_ROW_H)
@@ -6705,9 +6658,23 @@ static void UiAction_ChangeRxFilterOrFmToneBurst()
 	}
 }
 
+/**
+ * Long press of the encoder two button:
+ * - AGC box selected (and not FM): next AGC time constant
+ * - otherwise: noise blanker on / off
+ */
 static void UiAction_ToggleNoiseblanker()
 {
-	ts.dsp.active ^= DSP_NB_ENABLE;	// toggle whether or not DSP or NB is to be displayed
+	if (ts.enc_two_mode == ENC_TWO_MODE_RF_GAIN && ts.dmod_mode != DEMOD_FM)
+	{
+		agc_wdsp_conf.mode = (agc_wdsp_conf.mode + 1) % 6;
+		agc_wdsp_conf.switch_mode = 1; // set flag, so that mode switching really takes place in AGC_prep
+		AudioDriver_AgcWdsp_Set();
+	}
+	else
+	{
+		ts.dsp.active ^= DSP_NB_ENABLE;	// noise blanker on / off
+	}
 	UiDriver_DisplayEncoderTwoMode();
 }
 
