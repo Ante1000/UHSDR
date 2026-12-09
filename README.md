@@ -30,7 +30,7 @@
 
 ## 6. AGC threshold (the "AGC" box next to the NB/DSP box)
 - The value in this box is the AGC threshold (knee) in dB: signals weaker than the level it corresponds to are not amplified further. It should sit just above the band noise, which differs between bands and antennas.
-- New menu item *AGC WDSP Thresh Auto* (default OFF). When ON, in SSB and CW the threshold is set automatically from a very slow (10 s) estimate of the noise level before the AGC (10 % quantile, speech pauses do not disturb it), placed 2.3 dB above the noise peak level and moved by at most 2 dB per 0.5 s. The box shows "A" and the value in use (e.g. "A27"), the encoder then changes a correction of -20 ... +20 dB. In AM, FM, digital modes and with AGC off the manual threshold is used; the first 10 s after switching on the manual value is used while the estimate settles. Two new EEPROM ids 437/438 (on/off, correction).
+- New menu item *AGC WDSP Thresh Auto* (default OFF). When ON, in SSB and CW the threshold is set automatically from a very slow (10 s) estimate of the noise level before the AGC (10 % quantile, speech pauses do not disturb it), placed 2.3 dB above the noise peak level and moved by at most 2 dB per 0.5 s. The box shows "A" and the value in use (e.g. "A27"), the encoder then changes a correction of -20 ... +20 dB, and the encoder-2 button no longer selects the AGC box (it only cycles the other functions; FM keeps SQL). In AM, FM, digital modes and with AGC off the manual threshold is used; the first 10 s after switching on the manual value is used while the estimate settles. Two new EEPROM ids 437/438 (on/off, correction).
 
 ## 7. CW decoder
 - *Signal threshold* in the CW menu can be set to **Auto** (the value below the fixed range, turn the menu value down from 1000). The threshold then follows the averaged noise level (slow 30 % quantile tracker) and the signal peak level instead of using a fixed number: it is at least 5.5 times the noise level and at least 35 % of the decaying peak level, with hysteresis. Checked with a simulation of a keyed tone in white noise: stable decoding from about 10 dB SNR, no false keying on noise only. The fixed values 1000-50000 work as before.
@@ -40,7 +40,7 @@
 - LCD backlight brightness is now a menu item (levels 1-6) and stored in EEPROM (new EEPROM ids 435 dynamic tune accel, 436 LCD brightness; existing ids unchanged, `EEPROM_FIRST_UNUSED` = 437). Brightness is no longer changed by pressing the encoder.
 
 ## 9. Display
-- CW tune indicator (yellow bar in the green frame below the MODE box): 6 Hz per pixel (about +-168 Hz), averaged so that it no longer jumps around for a steady signal, only follows peaks that clearly stand out of the noise in the filter passband, and is removed 5 seconds after the signal has gone.
+- CW tune indicator (yellow bar in the green frame below the MODE box): 6 Hz per pixel (about +-168 Hz), averaged so that it no longer jumps around for a steady signal, only follows peaks that clearly stand out of the noise in the filter passband (it no longer depends on the narrow CW decoder filter, so the full +-168 Hz range is reachable), and is removed 5 seconds after the signal has gone.
 - Supply voltage: green 11-14 V, yellow below 11 V, red above 14 V.
 - Memory/band label: "Bnd 20m" style in orange.
 - S-meter bar 2 px taller downwards, the lower (ALC/power) bar 2 px taller (1 px down, 1 px up).

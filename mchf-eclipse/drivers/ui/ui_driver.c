@@ -3997,6 +3997,11 @@ static bool UiDriver_IsApplicableEncoderTwoMode(uint8_t mode)
 	bool retval = true;
 	switch(mode)
 	{
+	case ENC_TWO_MODE_RF_GAIN:
+		// with the automatic AGC threshold there is nothing to adjust in the AGC box,
+		// so the encoder button does not select it any more (FM: this box is the squelch)
+		retval = (ts.dmod_mode == DEMOD_FM) || (agc_wdsp_conf.thresh_auto == false);
+		break;
 	case ENC_TWO_MODE_RTTY_SHIFT:
 		// only switch to rtty adjustment, if rtty enabled!
 		retval = is_demod_rtty();
@@ -4354,12 +4359,13 @@ static void UiDriver_DisplayRfGain(bool encoder_active)
 	if (ts.dmod_mode != DEMOD_FM && agc_wdsp_conf.thresh_auto)
 	{
 		// automatic threshold: show the value in use, "A" marks the automatic mode
-		snprintf(temp,5,"A%02ld",value);
+		// always 4 characters wide, otherwise the right aligned text does not overwrite the "A" of a previous longer text (e.g. "AA35")
+		snprintf(temp,5,"A%3ld",value);
 		color = encoder_active?Cyan:Grey;
 	}
 	else
 	{
-		snprintf(temp,5," %02ld",value);
+		snprintf(temp,5,"%4ld",value);   // 4 characters wide, so that it also overwrites a previous automatic ("A..") text
 	}
 
 	UiDriver_EncoderDisplay(0,1,label, encoder_active, temp, color);

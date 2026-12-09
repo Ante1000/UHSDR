@@ -1922,10 +1922,10 @@ void UiSpectrum_CalculateSnap(float32_t Lbin, float32_t Ubin, int posbin, float3
 	// DIGIMODE -> BPSK
 	// DD4WH, Jan 2018
 	//
-	if(ads.CW_signal || (ts.dmod_mode == DEMOD_AM || ts.dmod_mode == DEMOD_SAM || (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_BPSK)))
-		// this is only done, if there has been a pulse from the CW station that exceeds the threshold
-		// in the CW decoder section
-		// OR if we are in AM/SAM/Digi BPSK mode
+	if(ts.dmod_mode == DEMOD_CW || (ts.dmod_mode == DEMOD_AM || ts.dmod_mode == DEMOD_SAM || (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_BPSK)))
+		// in CW mode the presence of a signal is decided below from the spectrum itself (clear peak in the passband).
+		// The CW decoder flag (ads.CW_signal) must not be used here: it comes from a single Goertzel filter on the sidetone
+		// frequency (only about +-60..100 Hz wide), so with it the indicator could never show a larger detuning.
 	{
 	    static float32_t freq_old = 10000000.0;
 	    float32_t help_freq = df.tune_old;
@@ -1949,6 +1949,25 @@ void UiSpectrum_CalculateSnap(float32_t Lbin, float32_t Ubin, int posbin, float3
 	            maxbin = c;
 	        }
 	    }
+
+    // CW: only continue if the peak clearly stands out of the noise in the filter passband
+    if (ts.dmod_mode == DEMOD_CW)
+    {
+        float32_t sum_others = 0.0;
+        int count_others = 0;
+        for (int c = (int)Lbin; c <= (int)Ubin; c++)
+        {
+            if (c < (int)maxbin - 2 || c > (int)maxbin + 2)
+            {
+                sum_others += sd.FFT_Samples[c];
+                count_others++;
+            }
+        }
+        if (count_others > 0 && maximum < CW_SNAP_MIN_PEAK_RATIO * (sum_others / count_others))
+        {
+            return;
+        }
+    }
 
 // 3. first frequency carrier offset calculation
     // ok, we have found the maximum, now save first delta frequency
@@ -2021,28 +2040,7 @@ void UiSpectrum_CalculateSnap(float32_t Lbin, float32_t Ubin, int posbin, float3
     	}
     }
     // graphical TUNE HELPER display
-    // In CW mode only show/average the offset if the peak clearly stands out of the noise in the filter passband.
-    // Otherwise (the CW decoder also reports noise as signal sometimes) the random noise peaks make the indicator
-    // jump around and, when averaged, keep it close to the centre.
-    bool peak_is_clear = true;
-    if (ts.dmod_mode == DEMOD_CW)
-    {
-        float32_t sum_others = 0.0;
-        int count_others = 0;
-        for (int c = (int)Lbin; c <= (int)Ubin; c++)
-        {
-            if (c < (int)maxbin - 2 || c > (int)maxbin + 2)
-            {
-                sum_others += sd.FFT_Samples[c];
-                count_others++;
-            }
-        }
-        peak_is_clear = (count_others == 0) || (maximum >= CW_SNAP_MIN_PEAK_RATIO * (sum_others / count_others));
-    }
-    if (peak_is_clear)
-    {
-        UiSpectrum_CwSnapDisplay (delta);
-    }
+    UiSpectrum_CwSnapDisplay (delta);
 
 	}
 }
