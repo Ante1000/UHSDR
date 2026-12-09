@@ -1832,12 +1832,13 @@ void UiSpectrum_InitCwSnapDisplay (bool visible)
 }
 
 // CW tune indicator (yellow bar in the green frame):
-// one pixel is 10 Hz, the frame covers about +-280 Hz around the sidetone frequency,
+// one pixel is 6 Hz, the frame covers about +-168 Hz around the sidetone frequency,
 // the offset is strongly lowpass filtered (the raw value jumps by about one FFT bin from update to update)
 // and the bar is removed 5 seconds after the last signal.
-#define CW_SNAP_MAX_DELTA          280.0
-#define CW_SNAP_HZ_PER_PIXEL       10.0
-#define CW_SNAP_ALPHA              0.85      // weight of the old value, one update per spectrum frame while a CW signal is present
+#define CW_SNAP_MAX_DELTA          168.0
+#define CW_SNAP_HZ_PER_PIXEL       6.0
+#define CW_SNAP_ALPHA              0.6       // weight of the old value, one update per spectrum frame with a clear CW signal
+#define CW_SNAP_MIN_PEAK_RATIO     3.0       // a spectrum peak counts as CW signal only if it is this much (linear, 9.5 dB) above the mean of the other bins in the passband
 #define CW_SNAP_HIDE_TICKS         500       // ts.sysclock runs at 100 Hz -> 5 seconds
 
 
@@ -2020,7 +2021,28 @@ void UiSpectrum_CalculateSnap(float32_t Lbin, float32_t Ubin, int posbin, float3
     	}
     }
     // graphical TUNE HELPER display
-    UiSpectrum_CwSnapDisplay (delta);
+    // In CW mode only show/average the offset if the peak clearly stands out of the noise in the filter passband.
+    // Otherwise (the CW decoder also reports noise as signal sometimes) the random noise peaks make the indicator
+    // jump around and, when averaged, keep it close to the centre.
+    bool peak_is_clear = true;
+    if (ts.dmod_mode == DEMOD_CW)
+    {
+        float32_t sum_others = 0.0;
+        int count_others = 0;
+        for (int c = (int)Lbin; c <= (int)Ubin; c++)
+        {
+            if (c < (int)maxbin - 2 || c > (int)maxbin + 2)
+            {
+                sum_others += sd.FFT_Samples[c];
+                count_others++;
+            }
+        }
+        peak_is_clear = (count_others == 0) || (maximum >= CW_SNAP_MIN_PEAK_RATIO * (sum_others / count_others));
+    }
+    if (peak_is_clear)
+    {
+        UiSpectrum_CwSnapDisplay (delta);
+    }
 
 	}
 }

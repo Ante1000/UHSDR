@@ -40,7 +40,7 @@
 - LCD backlight brightness is now a menu item (levels 1-6) and stored in EEPROM (new EEPROM ids 435 dynamic tune accel, 436 LCD brightness; existing ids unchanged, `EEPROM_FIRST_UNUSED` = 437). Brightness is no longer changed by pressing the encoder.
 
 ## 9. Display
-- CW tune indicator (yellow bar in the green frame below the MODE box): twice the frequency span (10 Hz per pixel, about +-280 Hz), strongly smoothed so that it no longer jumps around for a steady signal, and removed 5 seconds after the signal has gone.
+- CW tune indicator (yellow bar in the green frame below the MODE box): 6 Hz per pixel (about +-168 Hz), averaged so that it no longer jumps around for a steady signal, only follows peaks that clearly stand out of the noise in the filter passband, and is removed 5 seconds after the signal has gone.
 - Supply voltage: green 11-14 V, yellow below 11 V, red above 14 V.
 - Memory/band label: "Bnd 20m" style in orange.
 - S-meter bar 2 px taller downwards, the lower (ALC/power) bar 2 px taller (1 px down, 1 px up).
