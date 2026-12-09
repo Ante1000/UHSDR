@@ -1410,7 +1410,7 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
         break;
     case MENU_NOISE_BLANKER_SETTING:
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dsp.nb_setting,
-                                              0,
+                                              1,
                                               MAX_NB_SETTING,
                                               10,
                                               1

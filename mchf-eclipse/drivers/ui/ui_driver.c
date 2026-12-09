@@ -3720,7 +3720,7 @@ static void UiDriver_CheckEncoderTwo()
 					// Update DSP/NB setting
 				case ENC_TWO_MODE_SIG_PROC:
 						// noise blanker strength (the NB is switched on and off with a long press of the encoder button)
-						ts.dsp.nb_setting = change_and_limit_uint(ts.dsp.nb_setting,pot_diff_step,0,MAX_NB_SETTING);
+						ts.dsp.nb_setting = change_and_limit_uint(ts.dsp.nb_setting,pot_diff_step,1,MAX_NB_SETTING);
 					UiDriver_DisplayNoiseBlanker(1);
 					break;
 				case ENC_TWO_MODE_NR:
@@ -4409,7 +4409,7 @@ uint32_t UiDriver_GetNBColor()
 //*----------------------------------------------------------------------------
 static void UiDriver_DisplayNoiseBlanker(bool encoder_selected)
 {
-	// the box is orange (like a selected box) as long as the noise blanker is active (flag on and strength > 0),
+	// the box is orange (like a selected box) as long as the noise blanker is on (strength is always 1...MAX_NB_SETTING),
 	// otherwise it is grey. The value is white if the encoder is changing it (box selected) or the NB is active.
 	const bool nb_active = is_dsp_nb_active();
 	uint32_t color = (encoder_selected || nb_active)?White:Grey;
@@ -6674,6 +6674,10 @@ static void UiAction_ToggleNoiseblanker()
 	else
 	{
 		ts.dsp.active ^= DSP_NB_ENABLE;	// noise blanker on / off
+		if (ts.dsp.nb_setting < 1)
+		{
+			ts.dsp.nb_setting = 1;      // an enabled noise blanker always has a strength of 1 ... MAX_NB_SETTING
+		}
 	}
 	UiDriver_DisplayEncoderTwoMode();
 }
