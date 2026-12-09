@@ -87,7 +87,7 @@ extern NoiseReduction2  NR2; // declaration, definition is in audio_nr.c
 #define NR_ASNR_MAX                 30
 #define NR_ASNR_DEFAULT             15      // active SNR in dB
 #define NR_SMOOTH_WIDTH_MIN         1
-#define NR_SMOOTH_WIDTH_MAX         5
+#define NR_SMOOTH_WIDTH_MAX         10      // was 5 originally; the window is limited automatically to what fits into the passband
 #define NR_SMOOTH_WIDTH_DEFAULT     5       // max. half width (in bins) of the gain smoothing window
 #define NR_SMOOTH_THRESH_MIN        10
 #define NR_SMOOTH_THRESH_MAX        200     // in percent, > 100 means: gain smoothing is never completely switched off

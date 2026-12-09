@@ -281,6 +281,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
 	{ ConfigEntry_UInt8x2, EEPROM_SMETER_ALPHAS,&sm.config.alphaCombined,CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_ATTACK_DEFAULT, SMETER_ALPHA_DECAY_DEFAULT), CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_MIN, SMETER_ALPHA_MIN), CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_MAX,SMETER_ALPHA_MAX) },
     { ConfigEntry_UInt8, EEPROM_VSWR_PROTECTION_THRESHOLD,&ts.vswr_protection_threshold,1,1,10},
 	{ ConfigEntry_UInt16, EEPROM_EXPFLAGS1,&ts.expflags1,EXPFLAGS1_CONFIG_DEFAULT,0,0xffff},
+	{ ConfigEntry_UInt8, EEPROM_DYN_TUNE_ACCEL,&ts.dyn_tune_accel,DYN_TUNE_ACCEL_DEFAULT,DYN_TUNE_ACCEL_MIN,DYN_TUNE_ACCEL_MAX},
 	{ ConfigEntry_UInt16, EEPROM_CW_DECODER_FLAGS,&cw_decoder_config.flags,CW_DECODER_FLAGS_DEFAULT,0,0x7fff},
     { ConfigEntry_UInt8, EEPROM_BAND_REGION, &bandinfo_idx, BAND_INFO_SET_DEFAULT, 0, 0x7f}, // we need to validate the range later as we cannot do it here due to C shortcomings
 	
@@ -939,6 +940,9 @@ void UiConfiguration_LoadEepromValues(bool load_freq_mode_defaults, bool load_ee
     ConfigStorage_CopySerial2Array(EEPROM_KEYER_MEMORY_ADDRESS, (uint8_t *)ts.keyer_mode.macro, sizeof(ts.keyer_mode.macro));
 
     // post configuration loading actions below
+    // the 500Hz and 5kHz tuning steps are disabled, map a stored index of them to the next smaller step
+    if (df.selected_idx == T_STEP_500HZ_IDX) { df.selected_idx = T_STEP_100HZ_IDX; }
+    else if (df.selected_idx == T_STEP_5KHZ_IDX) { df.selected_idx = T_STEP_1KHZ_IDX; }
     df.tuning_step  = tune_steps[df.selected_idx];
     ts.tx_gain[TX_AUDIO_LINEIN_R] = ts.tx_gain[TX_AUDIO_LINEIN_L];
 

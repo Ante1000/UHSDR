@@ -364,7 +364,7 @@ static void AudioNr_RunNoiseReduction(float32_t* inputsamples, float32_t* output
 
     if(is_dsp_nb_active())
     {
-        alt_noise_blanking(inputsamples,NR_FFT_SIZE,Energy);
+        alt_noise_blanking(inputsamples,NR_FFT_SIZE,0,Energy);
     }
 
     //    if((ts.dsp_active & DSP_NR_ENABLE) || (ts.dsp_active & DSP_NOTCH_ENABLE))
@@ -2478,7 +2478,11 @@ const float32_t NR_test_sinus_samp[128] = {
     arm_power_f32(lpcs,order,&lpc_power);  // calculate the sum of the squares (the "power") of the lpc's
 
     //    impulse_threshold = (float32_t)ts.nb_setting * 0.5 * sqrtf(sigma2 * lpc_power);  //set a detection level (3 is not really a final setting)
-    impulse_threshold = (float32_t)(16 - ts.dsp.nb_setting) * 0.5 * sqrtf(sigma2 * lpc_power);  //set a detection level (3 is not really a final setting)
+    // detection level: setting 1 = least sensitive (factor 14), setting 15 (MAX_NB_SETTING) = most sensitive (factor 4).
+    // The former range went down to a factor of 1 which makes the blanker trigger on the noise itself
+    // and damages the audio at the highest settings (verified in simulation), factors below 4 are of no use.
+    const float32_t nb_threshold_factor = 14.0f - (10.0f / (float32_t)(MAX_NB_SETTING - 1)) * (float32_t)(ts.dsp.nb_setting - 1);
+    impulse_threshold = nb_threshold_factor * 0.5f * sqrtf(sigma2 * lpc_power);
 
     //if ((nr_setting > 20) && (nr_setting <51))
     //    impulse_threshold = impulse_threshold / (0.9 + (nr_setting-20.0)/10);  //scaling the threshold by 1 ... 0.26

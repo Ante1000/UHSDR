@@ -1049,11 +1049,21 @@ static void AudioDriver_SetRxTxAudioProcessingAudioFilters(uint8_t dmod_mode)
     TxProcessor_Set(dmod_mode);
 }
 
+// zoom level for which the zoom FFT filters (IIR + decimation) are currently set up.
+// The audio interrupt only runs the zoom filters if this matches sd.magnify, because
+// sd.magnify is changed by the UI before the filters are reconfigured. Without this check
+// the interrupt would run the filters with a NULL coefficient pointer (magnify 0 has no
+// filter) or the wrong decimation factor, which can leave garbage/NaN in the filter states.
+static volatile uint8_t zoom_filter_magnify = 0xFF;
+
 /**
  * Sets up the spectrum filters according to the current zoom level
  */
 static void AudioDriver_Spectrum_Set()
 {
+    zoom_filter_magnify = 0xFF;     // filters are being changed, do not use them until we are done
+    __DSB();
+
     // this sets the coefficients for the ZoomFFT decimation filter
     // according to the desired magnification mode sd.magnify.
     // The magnification is 2^sd.magnify (0 - 5 -> 1x - 32x)
@@ -1063,26 +1073,36 @@ static void AudioDriver_Spectrum_Set()
     }
 
     // for 0 the mag_coeffs will a NULL  ptr, since the filter is not going to be used in this  mode!
-    IIR_biquad_Zoom_FFT_I.pCoeffs = mag_coeffs[sd.magnify];
-    IIR_biquad_Zoom_FFT_Q.pCoeffs = mag_coeffs[sd.magnify];
+    const uint8_t magnify = sd.magnify;
+
+    IIR_biquad_Zoom_FFT_I.pCoeffs = mag_coeffs[magnify];
+    IIR_biquad_Zoom_FFT_Q.pCoeffs = mag_coeffs[magnify];
+
+    // old filter states belong to the previous coefficients, so start clean.
+    // numStages * 4 state variables each
+    memset(IIR_biquad_Zoom_FFT_I.pState, 0, IIR_biquad_Zoom_FFT_I.numStages * 4 * sizeof(float32_t));
+    memset(IIR_biquad_Zoom_FFT_Q.pState, 0, IIR_biquad_Zoom_FFT_Q.numStages * 4 * sizeof(float32_t));
 
 
     // Set up ZOOM FFT FIR decimation filters
-    // switch right FIR decimation filter depending on sd.magnify
+    // switch right FIR decimation filter depending on magnify
 
     arm_fir_decimate_init_f32(&DECIMATE_ZOOM_FFT_I,
-            FirZoomFFTDecimate[sd.magnify].numTaps,
-            (1 << sd.magnify),          // Decimation factor
-            FirZoomFFTDecimate[sd.magnify].pCoeffs,
+            FirZoomFFTDecimate[magnify].numTaps,
+            (1 << magnify),          // Decimation factor
+            FirZoomFFTDecimate[magnify].pCoeffs,
             decimZoomFFTIState,            // Filter state variables
             FIR_RXAUDIO_BLOCK_SIZE);
 
     arm_fir_decimate_init_f32(&DECIMATE_ZOOM_FFT_Q,
-            FirZoomFFTDecimate[sd.magnify].numTaps,
-            (1 << sd.magnify),          // Decimation factor
-            FirZoomFFTDecimate[sd.magnify].pCoeffs,
+            FirZoomFFTDecimate[magnify].numTaps,
+            (1 << magnify),          // Decimation factor
+            FirZoomFFTDecimate[magnify].pCoeffs,
             decimZoomFFTQState,            // Filter state variables
             FIR_RXAUDIO_BLOCK_SIZE);
+
+    __DSB();
+    zoom_filter_magnify = magnify;   // filters are ready for this zoom level
 }
 
 /**
@@ -1859,10 +1879,12 @@ static void AudioDriver_SpectrumNoZoomProcessSamples(iq_buffer_t* iq_puf_b, cons
  */
 static void AudioDriver_SpectrumZoomProcessSamples(iq_buffer_t* iq_buf_p,  const uint16_t blockSize)
 {
+    const uint8_t magnify = sd.magnify;
+
     if(sd.reading_ringbuffer == false && sd.fft_iq_len > 0)
     {
-        if(sd.magnify != 0)        //
-            // magnify 2, 4, 8, 16, or 32
+        if(magnify != 0 && magnify == zoom_filter_magnify)        //
+            // magnify 2, 4, 8, 16, or 32, and the filters have been set up for exactly this zoom level
         {
             // ZOOM FFT
             // is used here to have a very close look at a small part
@@ -1898,7 +1920,7 @@ static void AudioDriver_SpectrumZoomProcessSamples(iq_buffer_t* iq_buf_p,  const
             arm_fir_decimate_f32(&DECIMATE_ZOOM_FFT_Q, decim_iq_buf.q_buffer, decim_iq_buf.q_buffer, blockSize);
             // collect samples for spectrum display 256-point-FFT
 
-            AudioDriver_SpectrumCopyIqBuffers(&decim_iq_buf, blockSize/ (1<<sd.magnify));
+            AudioDriver_SpectrumCopyIqBuffers(&decim_iq_buf, blockSize/ (1<<magnify));
             sd.FFT_frequency = ts.tune_freq + AudioDriver_GetTranslateFreq(); // spectrum shows center at translate frequency, LO + Translate Freq  is center frequency;
 
             // TODO: also insert sample collection for snap carrier here

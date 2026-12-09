@@ -615,7 +615,8 @@ uint16_t    UiConfiguration_SaveEepromValues(void);
 #define EEPROM_NR_SMOOTH_THRESHOLD                  432     // spectral NR: threshold for gain smoothing in percent (Debug/Exper. menu "NR smooth thr.")
 #define EEPROM_NR_SMOOTH_WIDTH                      433     // spectral NR: width of gain smoothing window (Debug/Exper. menu "NR smooth wd.")
 #define EEPROM_NR_ASNR                              434     // spectral NR: active SNR in dB (Debug/Exper. menu "NR asnr")
-#define EEPROM_FIRST_UNUSED                         435		// change this if new value ids are introduced, must be correct at any time
+#define EEPROM_DYN_TUNE_ACCEL                       435     // factor for faster VFO tuning when turning fast, see variable "dyn_tune_accel"
+#define EEPROM_FIRST_UNUSED                         436		// change this if new value ids are introduced, must be correct at any time
 
 #define MAX_VAR_ADDR (EEPROM_FIRST_UNUSED - 1)
 

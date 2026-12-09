@@ -1687,7 +1687,9 @@ static void UiDriver_DisplayMemoryLabel()
         snprintf(txt,12,"Mem%02d   ", ts.band->band_mode);
 #else
         // Each memory has its designated band, use that as band
-        snprintf(txt,12,"Bnd%s   ", ts.band->name);
+        // a space between "Bnd" and the band name if it is short ("Bnd 20m"), there is no room for 160m, 630m, 2200m
+        snprintf(txt,12,strlen(ts.band->name) <= 3 ? "Bnd %s   " : "Bnd%s   ", ts.band->name);
+        col = Orange;
 #endif
 	}
 	if (ts.cat_band_index != 255)		// no band storage place active because of "CAT running in sandbox"
@@ -2729,10 +2731,12 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 
 	idx = (idx + step + idx_limit) % idx_limit;
 
+	// 500Hz and 5kHz steps are disabled (kept in the table only to keep stored EEPROM step indexes valid),
 	// 9kHz step only on MW and LW, skip otherwise
-	if(idx == T_STEP_9KHZ_IDX && ((df.tune_old) > 1600001))
+	while(idx == T_STEP_500HZ_IDX || idx == T_STEP_5KHZ_IDX
+			|| (idx == T_STEP_9KHZ_IDX && ((df.tune_old) > 1600001)))
 	{
-			idx+= step;
+			idx = (idx + step + idx_limit) % idx_limit;
 	}
 
 	df.tuning_step	= tune_steps[idx];
@@ -3453,6 +3457,22 @@ static bool UiDriver_CheckFrequencyEncoder()
 			if ((df.tuning_step == 100000) && (enc_multiplier > 1))
 			{
 				enc_multiplier = 1;    //limit speed to 100000kHz/step
+			}
+
+			// extra acceleration (menu "Dyn. Tune Accel.") only once the fast tuning ranges above are reached,
+			// never more than 100 kHz per encoder step and never less than the multiplier we already have
+			if (enc_multiplier > 1 && ts.dyn_tune_accel > 1)
+			{
+				int accel_limit = 100000 / (int)df.tuning_step;
+				int accel_multiplier = enc_multiplier * ts.dyn_tune_accel;
+				if (accel_multiplier > accel_limit)
+				{
+					accel_multiplier = accel_limit;
+				}
+				if (accel_multiplier > enc_multiplier)
+				{
+					enc_multiplier = accel_multiplier;
+				}
 			}
 		}
 
@@ -4912,22 +4932,15 @@ static void UiDriver_PowerDownCleanup(bool saveConfiguration)
  */
 static void UiDriver_DisplayVoltage()
 {
-	uint32_t low_power_threshold = ((ts.low_power_config & LOW_POWER_THRESHOLD_MASK) + LOW_POWER_THRESHOLD_OFFSET) * 10;
-	// did we detect a voltage change?
-
-	uint32_t col = COL_PWR_IND;  // Assume normal voltage, so Set normal color
-
-	if (pwmt.voltage < low_power_threshold + 50)
-	{
-		col = Red;
-	}
-	else if (pwmt.voltage < low_power_threshold + 100)
-	{
-		col = Orange;
-	}
-	else if (pwmt.voltage < low_power_threshold + 150)
+	// color of the voltage: yellow below 11.0V, green from 11.0V to 14.0V, red above 14.0V (voltage is in 10mV units)
+	uint32_t col = Green;
+	if (pwmt.voltage < 1100)
 	{
 		col = Yellow;
+	}
+	else if (pwmt.voltage > 1400)
+	{
+		col = Red;
 	}
 
 	static uint8_t voltage_blink = 0;
@@ -6259,6 +6272,59 @@ void UiAction_ChangeFrequencyToNextKhz()
 	UiDriver_FrequencyUpdateLOandDisplay(true);
 }
 
+#ifdef UI_BRD_OVI40
+// center frequencies used by the F6 "default" button
+static const struct
+{
+	band_mode_t band_mode;
+	uint32_t freq;
+} band_center_freq[] =
+{
+	{ BAND_MODE_160, 1840000 },
+	{ BAND_MODE_80,  3700000 },
+	{ BAND_MODE_60,  5354000 },
+	{ BAND_MODE_40,  7100000 },
+	{ BAND_MODE_30, 10100000 },
+	{ BAND_MODE_20, 14200000 },
+	{ BAND_MODE_17, 18100000 },
+	{ BAND_MODE_15, 21150000 },
+	{ BAND_MODE_12, 24890000 },
+	{ BAND_MODE_10, 28200000 },
+	{ BAND_MODE_6,  50100000 },
+};
+
+/**
+ * @brief F6 button: back to 100 Hz tuning step and to the default (center) frequency of the current band
+ */
+static void UiAction_SetDefaultStepAndBandFrequency()
+{
+	if (ts.txrx_mode == TRX_MODE_RX)
+	{
+		df.selected_idx = T_STEP_100HZ_IDX;
+		df.tuning_step = tune_steps[df.selected_idx];
+		if (ts.tune_step != STEP_PRESS_OFF)
+		{
+			ts.tune_step_idx_holder = df.selected_idx;	// do not restore the old step on button release
+		}
+		UiDriver_DisplayFreqStepSize();
+
+		if (ts.xverter_mode == false)
+		{
+			for (uint32_t idx = 0; idx < sizeof(band_center_freq)/sizeof(*band_center_freq); idx++)
+			{
+				if (band_center_freq[idx].band_mode == ts.band->band_mode)
+				{
+					df.tune_new = band_center_freq[idx].freq;
+					UiDriver_FrequencyUpdateLOandDisplay(true);
+					break;
+				}
+			}
+		}
+	}
+}
+
+#endif // UI_BRD_OVI40
+
 void UiAction_ToggleWaterfallScopeDisplay()
 {
     SpectrumMode_t temp = UiDriver_GetSpectrumMode();
@@ -6734,6 +6800,7 @@ static void UiAction_ToggleMenuMode()
 		else	 	// already in menu mode - we now exit
 		{
 			ts.menu_mode = false;
+			UiMenu_CollapseAllGroups();		// next menu entry starts with all groups hidden
 			filter_path_change = ts.encoder3state;
 			UiDriver_DisplayFilter();
 			UiSpectrum_Init();			// init spectrum scope
@@ -6991,6 +7058,9 @@ static const keyaction_descr_t keyactions_normal[] =
 		{ BUTTON_BNDM_PRESSED, 	UiAction_ChangeBandDownOrUp,				UiAction_BandMinusHold },
 		{ BUTTON_BNDP_PRESSED,  UiAction_ChangeBandUpOrDown,				UiAction_BandPlusHold },
 		{ BUTTON_PWR_PRESSED, UiAction_ChangeBacklightBrightness,			UiAction_PowerHold },
+#ifdef UI_BRD_OVI40
+		{ BUTTON_F6_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
+#endif
 };
 
 static const keyaction_descr_t keyactions_menu[] =
@@ -6998,6 +7068,9 @@ static const keyaction_descr_t keyactions_menu[] =
 		{ BUTTON_F2_PRESSED, 	UiAction_MenuRenderPrevScreen, 		UiMenu_RenderFirstScreen },
 		{ BUTTON_F3_PRESSED, 	UiAction_MenuRenderNextScreen, 		UiMenu_RenderLastScreen },
 		{ BUTTON_F4_PRESSED, 	UiAction_MenuSetDefaultValue,				KEYACTION_NOP },
+#ifdef UI_BRD_OVI40
+		{ BUTTON_F6_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
+#endif
 };
 
 static const keyaction_descr_t keyactions_keyer[] =

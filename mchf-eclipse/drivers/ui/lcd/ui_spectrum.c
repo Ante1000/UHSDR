@@ -1439,7 +1439,7 @@ static void UiSpectrum_RedrawSpectrum()
 
         for(uint32_t i = 0; i < sd.spec_len; i++)	 		// guarantee that the result will always be >= 0
         {
-            if(sd.FFT_AVGData[i] < 1)
+            if(!(sd.FFT_AVGData[i] >= 1))   // also catches NaN, which would otherwise stay in the averaging forever
             {
                 sd.FFT_AVGData[i] = 1;
             }

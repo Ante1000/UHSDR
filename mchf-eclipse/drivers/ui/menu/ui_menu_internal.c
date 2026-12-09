@@ -709,6 +709,74 @@ void UiMenu_RenderMenu(MenuProcessingMode_t mode)
     }
 }
 
+/**
+ * @brief Fold all menu groups and restart the menu display at the first entry.
+ *        Called when the menu screen is left, so that it is fully collapsed on next entry.
+ */
+void UiMenu_CollapseAllGroups(void)
+{
+    UiMenu_FoldAllGroups();
+    init_done = false;      // slots are rebuilt from the first entry on next render
+    ts.menu_item = 0;
+    ts.menu_var = 0;
+}
+
+/**
+ * @brief Fold/unfold the menu group the cursor is in (F6 button).
+ *        Cursor on a group header: toggles this group.
+ *        Cursor on an item of a group: folds that group and moves the cursor to its header.
+ */
+void UiMenu_ToggleGroupAtCursor(void)
+{
+    int cur = ts.menu_item % ts.Layout->MENUSIZE;
+    if (cur < 0) { cur += ts.Layout->MENUSIZE; }
+
+    const MenuDescriptor* entry = menu[cur].entryItem;
+    const MenuDescriptor* group_entry = NULL;
+
+    if (UiMenu_IsGroup(entry))
+    {
+        group_entry = entry;
+    }
+    else if (entry != NULL)
+    {
+        group_entry = UiMenu_GetParentForEntry(entry);
+    }
+
+    if (group_entry != NULL)
+    {
+        // an entry inside a group can only be seen if its group is unfolded -> always fold in that case
+        bool fold = UiMenu_IsGroup(entry) ? UiMenu_GroupIsUnfolded(group_entry) : true;
+        UiMenu_GroupFold(group_entry, fold);
+
+        int group_slot = -1;
+        for (int idx = 0; idx < ts.Layout->MENUSIZE; idx++)
+        {
+            if (menu[idx].entryItem == group_entry)
+            {
+                group_slot = idx;
+                break;
+            }
+        }
+        if (group_slot < 0)
+        {
+            // group header not on screen, so start a screen with it
+            UiMenu_DisplayInitSlots(group_entry);
+            group_slot = 0;
+        }
+        else
+        {
+            for (int idx = group_slot + 1; idx < ts.Layout->MENUSIZE; idx++)
+            {
+                UiMenu_FillSlotWithEntry(&menu[idx],UiMenu_NextMenuEntry(menu[idx-1].entryItem));
+            }
+        }
+        ts.menu_item = group_slot;
+        ts.menu_var = 0;
+        UiMenu_RenderMenu(MENU_RENDER_ONLY);
+    }
+}
+
 void UiMenu_RenderChangeItemValue(int16_t pot_diff)
 {
     if(pot_diff < 0)

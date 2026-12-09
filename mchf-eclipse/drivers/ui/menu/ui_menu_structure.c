@@ -379,6 +379,7 @@ const MenuDescriptor powGroup[] =
 const MenuDescriptor men2touchGroup[] =
 {
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_DYNAMICTUNE, NULL, "Dynamic Tune", UiMenuDesc("Toggles dynamic tune mode") },
+    { MENU_MEN2TOUCH, MENU_ITEM, MENU_DYNAMICTUNE_ACCEL, NULL, "Dyn. Tune Accel.", UiMenuDesc("Extra acceleration of the VFO when turning the knob fast in dynamic tune mode. 1 = off, 2...10 = the tuning step of the fast tuning ranges is multiplied by this value. Limited to 100kHz per encoder step.") },
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_MIC_LINE_MODE, NULL, "Mic/Line Select", UiMenuDesc("Select the required signal input for transmit (except in CW). Also changeable via long press on M3") },
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_SPECTRUM_MODE, NULL, "Spectrum Type", UiMenuDesc("Select if you want a scope-like or a waterfall-like (actually a fountain) display") },
     { MENU_MEN2TOUCH, MENU_ITEM, MENU_SPECTRUM_MAGNIFY, NULL, "Spectrum Magnify", UiMenuDesc("Select level of magnification (1x, 2x, 4x, 8x, 16x, 32x) of spectrum and waterfall display. Also changeable via touch screen. Refresh rate is much slower with high magnification settings. The dBm display has its maximum accuracy in magnify 1x setting.") },
@@ -526,3 +527,11 @@ const MenuGroupDescriptor groups[] =
     { debugGroup, &debugGroupState, topGroup },  // Group 9
     { hall_of_fameGroup, &hall_of_fameGroupState, topGroup },  // Group 10
 };
+
+void UiMenu_FoldAllGroups(void)
+{
+    for (uint16_t idx = 0; idx < sizeof(groups)/sizeof(*groups); idx++)
+    {
+        groups[idx].state->unfolded = false;
+    }
+}

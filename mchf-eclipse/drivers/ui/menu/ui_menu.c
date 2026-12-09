@@ -2483,6 +2483,14 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             UiDriver_DisplayFreqStepSize();
         }
         break;
+    case MENU_DYNAMICTUNE_ACCEL:  // extra acceleration of dynamic tune
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dyn_tune_accel,
+                                              DYN_TUNE_ACCEL_MIN,
+                                              DYN_TUNE_ACCEL_MAX,
+                                              DYN_TUNE_ACCEL_DEFAULT,
+                                              1);
+        snprintf(options,32, "  x%u", ts.dyn_tune_accel);
+        break;
     case CONFIG_BAND_BUTTON_SWAP:   // Swap position of Band+ and Band- buttons
         var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags1,0,options,&clr, FLAGS1_SWAP_BAND_BTN);
         break;
