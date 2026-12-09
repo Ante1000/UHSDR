@@ -1,3 +1,45 @@
+<div align="center"><h1><b>Improvements by Ales F4VTS</b></h1></div>
+# SPARROW TRX by SP3OSJ / OVI40 F7: noise reduction fixes, IQ noise blanker, UI/usability improvements
+
+## 1. Noise reduction (spectral NR)
+- Reduced "musical noise" artifacts of the spectral NR (smoothing of gain function, tuned parameters).
+- NR strength range is now 1-20 (not 1-200); the NR smoothing settings (beta / asnr / smooth width / smooth threshold) are now stored in EEPROM; smooth width max raised to 10 (`NR_SMOOTH_WIDTH_MAX`).
+- NR is only applied when the decimated sample rate is 12 kHz (`sampleRateDecim == 12000`), otherwise it is skipped.
+
+## 2. Noise blanker (NB)
+- New IQ-level noise blanker `AudioDriver_RxNoiseBlanker()` running right after the IQ correction (before filtering), so impulse noise is removed before it is smeared by the filters. Uses a short delay line, adaptive threshold from a running average, pre/post blanking and a run-length limit (no blanking of long, strong signals); verified with a host harness (ASan/UBSan).
+- The old NB placement (after the filter) had practically no effect.
+- The old post-filter noise blanker in `audio_nr.c` (`alt_noise_blanking`) is kept behind `USE_POST_FILTER_NOISE_BLANKER` (off by default, threshold factor changed 14 -> 4 for when it is enabled).
+
+## 3. Spectrum / waterfall
+- Fixed the Magnify freeze that sometimes occured: zoom filter was used with stale/NULL coefficients right after `sd.magnify` changed. Zoom processing now only runs when the filter matches the current magnify, filter state is reset on change.
+- `ui_spectrum.c`: clamp of `FFT_AVGData` robust against NaN (`!(x >= 1)`).
+
+## 4. Tuning / VFO
+- Dynamic VFO acceleration is now cutomisable (new menu item "Dynamic Tune accel", 1-10, default 2, stored in EEPROM).
+- 500 Hz and 5 kHz (and 9 kHz above MW) steps removed from the step selection; stored indexes of removed steps are remapped on config load (500 Hz -> 100 Hz, 5 kHz -> 1 kHz).
+- VFO encoder / PWR button: short press toggles the tuning step 10 kHz <-> 100 Hz (long press still power-off hold).
+- button F6 (that was inactive before) set the step to 100 Hz and jump to the band centre frequency (table of default frequencies for 160 m ... 6 m, not active in transverter mode). Button F6 in the menu folds/unfolds the settings group under the cursor.
+- Fixed the logical button label table in `uhsdr_keypad.c` so that it has the same order as the `BUTTON_*` enum (the input test screen displayed wrong names for F6/E1-E4).
+
+## 5. DSP button (G2)
+- Short press: toggle NR on/off.
+- Long press: cycle through the full DSP mode list (NR / notch / auto-notch / ...) without PEAK; in CW mode the long press only toggles PEAK.
+
+## 6. Menu
+- Menu groups are collapsed when leaving the menu (`UiMenu_CollapseAllGroups`), cursor starts at the top again.
+- LCD backlight brightness is now a menu item (levels 1-6) and stored in EEPROM (new EEPROM ids 435 dynamic tune accel, 436 LCD brightness; existing ids unchanged, `EEPROM_FIRST_UNUSED` = 437). Brightness is no longer changed by pressing the encoder.
+
+## 7. Display
+- Supply voltage: green 11-14 V, yellow below 11 V, red above 14 V.
+- Memory/band label: "Bnd 20m" style in orange.
+- S-meter bar 2 px taller downwards, the lower (ALC/power) bar 1 px taller.
+
+## Notes
+- No changes to the TX path.
+- Flashing does not touch the existing EEPROM settings/calibration.
+
+
 <div align="center"><h1><b>The UHSDR Project</b></h1></div>
 
 UHSDR stands for **U**niversal**H**am**S**oftware**D**efined**R**adio.
