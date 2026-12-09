@@ -81,6 +81,7 @@ void CwDecode_Filter_Set()
 #define CW_AUTO_LEVEL_ALPHA        0.5      // smoothing of the signal level (per decoder block)
 #define CW_AUTO_NOISE_RATE         0.01     // relative step of the noise tracker per decoder block
 #define CW_AUTO_NOISE_QUANTILE     0.3      // the noise tracker follows the 30% quantile of the signal level
+#define CW_DECODER_ALLOW_3_GOERTZELS 0   // old experimental detector (ignores the signal threshold), permanently off
 #define CW_AUTO_NOISE_FACTOR       5.0      // threshold is at least this multiple of the noise level
 #define CW_AUTO_PEAK_FRACTION      0.35     // and at least this fraction of the (decaying) peak level
 #define CW_AUTO_NOISE_MIN          100.0    // lower limit of the noise level (avoids a zero threshold in silence)
@@ -265,7 +266,7 @@ static void CW_Decode_exe(void)
 	const uint32_t thresh_eff = (cw_decoder_config.thresh == CW_DECODER_THRESH_AUTO)? CW_DECODER_THRESH_DEFAULT : cw_decoder_config.thresh;
 
 	// 4b.) automatic threshold correction
-	if(cw_decoder_config.use_3_goertzels)
+	if(CW_DECODER_ALLOW_3_GOERTZELS && cw_decoder_config.use_3_goertzels)
 	{
 	CW_mag = siglevel;
 	CW_env = decayavg(CW_env, CW_mag, (CW_mag > CW_env)?
