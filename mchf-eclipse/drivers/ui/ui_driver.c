@@ -2261,8 +2261,10 @@ static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uin
 
         // which of the 2 positions our bar will have
         const uint16_t ypos = meterId==METER_TOP?(ts.Layout->SM_IND.y + 28):(ts.Layout->SM_IND.y + 51 - BTM_MINUS);
-        // segment line
-        const uint8_t v_s = 3; // segment length
+        // segment line, the segments start at ypos - 3 and extend downwards:
+        // S-meter (top) bar is 2 pixels higher than the original 3 pixels, the lower (ALC etc.) bar 1 pixel
+        const uint8_t v_s = (meterId == METER_TOP) ? 5 : 4; // segment length
+        const uint8_t v_s_top = 3; // distance of the segment start above ypos
 
 		for(int i = from; i < to; i++)
 		{
@@ -2275,7 +2277,7 @@ static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uin
 				col = Red2;                 // yes - display values above that color in red
 			}
 
-			UiLcdHy28_DrawStraightLineTriple(((ts.Layout->SM_IND.x + 18) + i*(v_s + 2)),(ypos - v_s),v_s,LCD_DIR_VERTICAL,col);
+			UiLcdHy28_DrawStraightLineTriple(((ts.Layout->SM_IND.x + 18) + i*(3 + 2)),(ypos - v_s_top),v_s,LCD_DIR_VERTICAL,col);
 		}
 
 		meters[meterId].last = val;
@@ -4955,6 +4957,9 @@ static void UiDriver_DisplayVoltage()
 		voltage_blink = 0;
 	}
 
+	// the "V" sits where it was drawn initially (see UiDriver_CreateVoltageDisplay), it has the color of the digits
+	UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,   "     V",  col,Black,0);
+
 	char digits[6];
 	snprintf(digits,6,"%2ld.%02ld",pwmt.voltage/100,pwmt.voltage%100);
 	UiLcdHy28_PrintText(ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,digits,col,Black,0);
@@ -6217,20 +6222,61 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 	UiDriver_DisplayEncoderTwoMode();         // DSP control is mapped to column 2
 }
 
-static void UiAction_ChangeToNextDspMode()
+/**
+ * Short press of the DSP button: toggles between DSP off and noise reduction
+ */
+static void UiAction_ToggleNoiseReduction()
 {
 	if(ts.dmod_mode != DEMOD_FM)	  // allow selection/change of DSP only if NOT in FM
 	{
-		//
-		// I think we should alter this to use a counter
-		// What do we want to switch here:
-		// NR ON/OFF		ts.dsp.active |= DSP_NR_ENABLE;	 // 	ts.dsp.active &= ~DSP_NR_ENABLE;
-		// NOTCH ON/OFF		ts.dsp.active |= DSP_NOTCH_ENABLE; // 	ts.dsp.active &= ~DSP_NOTCH_ENABLE;
-		// Manual Notch		ts.dsp.active |= DSP_MNOTCH_ENABLE
-		// BASS				ts.bass // always "ON", gain ranges from -20 to +20 dB, "OFF" = 0dB
-		// TREBLE			ts.treble // always "ON", gain ranges from -20 to +20 dB, "OFF" = 0dB
+		if (ts.dsp.mode == DSP_SWITCH_OFF)
+		{
+			if (UiDriver_IsDspModePermitted(DSP_SWITCH_NR))
+			{
+				UiDriver_UpdateDSPmode(DSP_SWITCH_NR);
+			}
+		}
+		else
+		{
+			UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
+		}
+	}
+}
 
-		UiDriver_UpdateDSPmode(ts.dsp.mode + 1);
+/**
+ * Long press of the DSP button:
+ * - in CW only toggles the peak filter on and off
+ * - otherwise steps through all other modes (off, NR, notch, NR + notch, manual notch), but never the peak filter
+ */
+static void UiAction_ChangeToNextDspMode()
+{
+	if(ts.dmod_mode == DEMOD_CW)
+	{
+		if (ts.dsp.mode == DSP_SWITCH_PEAK_FILTER)
+		{
+			UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
+		}
+		else if (UiDriver_IsDspModePermitted(DSP_SWITCH_PEAK_FILTER))
+		{
+			UiDriver_UpdateDSPmode(DSP_SWITCH_PEAK_FILTER);
+		}
+	}
+	else if(ts.dmod_mode != DEMOD_FM)	  // allow selection/change of DSP only if NOT in FM
+	{
+		uint8_t new_mode = ts.dsp.mode;
+		for (int i = 0; i < DSP_SWITCH_MAX; i++)
+		{
+			new_mode++;
+			if (new_mode >= DSP_SWITCH_MAX || new_mode == DSP_SWITCH_PEAK_FILTER)
+			{
+				new_mode = DSP_SWITCH_OFF;	// wrap around, peak filter is skipped
+			}
+			if (UiDriver_IsDspModePermitted(new_mode))
+			{
+				break;
+			}
+		}
+		UiDriver_UpdateDSPmode(new_mode);
 	}
 }
 
@@ -6539,9 +6585,14 @@ static void UiAction_ChangeTuningStepUpOrDown()
 	UiDriver_ChangeTuningStep(ts.freq_step_config & FREQ_STEP_SWAP_BTN? false: true);
 }
 
-static void UiAction_ChangeBacklightBrightness()
+/**
+ * VFO encoder button: toggles the tuning step between 10 kHz and 100 Hz
+ */
+static void UiAction_ToggleTuningStep10kHz100Hz()
 {
-	incr_wrap_uint8(&ts.lcd_backlight_brightness,LCD_DIMMING_LEVEL_MIN,LCD_DIMMING_LEVEL_MAX);
+	df.selected_idx = (df.selected_idx == T_STEP_10KHZ_IDX) ? T_STEP_100HZ_IDX : T_STEP_10KHZ_IDX;
+	df.tuning_step = tune_steps[df.selected_idx];
+	UiDriver_DisplayFreqStepSize();
 }
 
 static void UiAction_ToggleTxDisable()
@@ -6564,30 +6615,6 @@ static void UiAction_ToggleVfoMem()
 {
 	RadioManagement_ToggleVfoMem();
 	UiDriver_FButton_F3MemSplit();
-}
-
-static void UiAction_ToggleDspEnable()
-{
-	if(ts.dmod_mode != DEMOD_FM)	 		// do not allow change of mode when in FM
-	{
-		if(is_dsp_nr()|| is_dsp_notch() || is_dsp_mnotch() || is_dsp_mpeak())	 			// is any DSP function active?
-		{
-			ts.dsp.active_toggle = ts.dsp.active;	// save setting for future toggling
-
-			ts.dsp.active &= ~(DSP_NR_ENABLE | DSP_NOTCH_ENABLE |DSP_MNOTCH_ENABLE | DSP_MPEAK_ENABLE);				// turn off NR and notch
-
-			ts.enc_two_mode = ENC_TWO_MODE_RF_GAIN;
-		}
-		else	 		// neither notch or NR was active
-		{
-			if(ts.dsp.active_toggle != 0xff)	 	// has this holder been used before?
-			{
-				ts.dsp.active = ts.dsp.active_toggle;	// yes - load value
-			}
-		}
-		AudioDriver_SetProcessingChain(ts.dmod_mode, false);	// update DSP settings
-		UiDriver_DisplayEncoderTwoMode();
-	}
 }
 
 // TODO: Split into separate actions and a composition
@@ -7047,7 +7074,7 @@ static const keyaction_descr_t keyactions_normal[] =
 		{ BUTTON_F4_PRESSED, 	UiAction_ToggleVfoAB, 						UiAction_CopyVfoAB },
 		{ BUTTON_F5_PRESSED, 	UiAction_ToggleTuneMode,					UiAction_ToggleTxDisable },
 		{ BUTTON_G1_PRESSED, 	UiAction_ChangeDemodMode,					UiAction_ChangeDemodModeToAlternativeMode },
-		{ BUTTON_G2_PRESSED, 	UiAction_ChangeToNextDspMode,				UiAction_ToggleDspEnable },
+		{ BUTTON_G2_PRESSED, 	UiAction_ToggleNoiseReduction,				UiAction_ChangeToNextDspMode },
 		{ BUTTON_G3_PRESSED, 	UiAction_ChangePowerLevel,					KEYACTION_NOP },
 		{ BUTTON_G4_PRESSED, 	UiAction_ChangeFilterBW,					UiAction_ChangeRxFilterOrFmToneBurst },
 		{ BUTTON_M1_PRESSED, 	UiDriver_ChangeEncoderOneMode,				UiAction_ToggleKeyerMode },
@@ -7057,9 +7084,10 @@ static const keyaction_descr_t keyactions_normal[] =
 		{ BUTTON_STEPP_PRESSED, UiAction_ChangeTuningStepUpOrDown,			UiAction_StepPlusHold },
 		{ BUTTON_BNDM_PRESSED, 	UiAction_ChangeBandDownOrUp,				UiAction_BandMinusHold },
 		{ BUTTON_BNDP_PRESSED,  UiAction_ChangeBandUpOrDown,				UiAction_BandPlusHold },
-		{ BUTTON_PWR_PRESSED, UiAction_ChangeBacklightBrightness,			UiAction_PowerHold },
+		{ BUTTON_PWR_PRESSED, UiAction_ToggleTuningStep10kHz100Hz,			UiAction_PowerHold },
 #ifdef UI_BRD_OVI40
 		{ BUTTON_F6_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
+		{ BUTTON_L1_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
 #endif
 };
 
@@ -7070,6 +7098,7 @@ static const keyaction_descr_t keyactions_menu[] =
 		{ BUTTON_F4_PRESSED, 	UiAction_MenuSetDefaultValue,				KEYACTION_NOP },
 #ifdef UI_BRD_OVI40
 		{ BUTTON_F6_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
+		{ BUTTON_L1_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
 #endif
 };
 
@@ -7213,7 +7242,7 @@ void UiDriver_TaskHandler_HighPrioTasks()
 #endif // USE_FREEDV
 
 #ifdef USE_ALTERNATE_NR
-        if ((is_dsp_nb_active() || is_dsp_nr()) && (ads.decimated_freq == 12000))
+        if (is_dsp_nr() && (ads.decimated_freq == 12000))
         {
 
             AudioNr_HandleNoiseReduction();

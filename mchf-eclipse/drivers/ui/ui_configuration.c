@@ -282,6 +282,7 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_VSWR_PROTECTION_THRESHOLD,&ts.vswr_protection_threshold,1,1,10},
 	{ ConfigEntry_UInt16, EEPROM_EXPFLAGS1,&ts.expflags1,EXPFLAGS1_CONFIG_DEFAULT,0,0xffff},
 	{ ConfigEntry_UInt8, EEPROM_DYN_TUNE_ACCEL,&ts.dyn_tune_accel,DYN_TUNE_ACCEL_DEFAULT,DYN_TUNE_ACCEL_MIN,DYN_TUNE_ACCEL_MAX},
+	{ ConfigEntry_UInt8, EEPROM_LCD_BRIGHTNESS,&ts.lcd_backlight_brightness,LCD_DIMMING_LEVEL_MIN,LCD_DIMMING_LEVEL_MIN,LCD_DIMMING_LEVEL_MAX},
 	{ ConfigEntry_UInt16, EEPROM_CW_DECODER_FLAGS,&cw_decoder_config.flags,CW_DECODER_FLAGS_DEFAULT,0,0x7fff},
     { ConfigEntry_UInt8, EEPROM_BAND_REGION, &bandinfo_idx, BAND_INFO_SET_DEFAULT, 0, 0x7f}, // we need to validate the range later as we cannot do it here due to C shortcomings
 	

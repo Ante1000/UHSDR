@@ -227,6 +227,7 @@ const MenuDescriptor confGroup[] =
 
 const MenuDescriptor displayGroup[] =
 {
+    { MENU_DISPLAY, MENU_ITEM, MENU_LCD_BRIGHTNESS, NULL, "LCD Brightness", UiMenuDesc("Brightness of the LCD backlight, 6 = brightest, 1 = dimmest. Is stored with the configuration.") },
     { MENU_DISPLAY, MENU_ITEM, CONFIG_LCD_AUTO_OFF_MODE, NULL, "LCD Auto Blank", UiMenuDesc("After x seconds LCD turns dark and LCD data sections stop. So power consumption is decreased and RX hum is decreased, too. LCD operation starts when using any button or the touchscreen.") },
     { MENU_DISPLAY, MENU_ITEM, CONFIG_FREQ_STEP_MARKER_LINE, NULL, "Step Size Marker", UiMenuDesc("If enabled, you'll see a line under the digit which is currently representing the selected tuning step size") },
     { MENU_DISPLAY, MENU_ITEM, CONFIG_DISP_FILTER_BANDWIDTH, NULL, "Filter BW Display", UiMenuDesc("Colour of the horizontal Filter Bandwidth indicator bar.") },

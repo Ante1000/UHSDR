@@ -17,7 +17,9 @@
 
 #ifdef USE_ALTERNATE_NR
 
+#ifdef USE_POST_FILTER_NOISE_BLANKER
 static void alt_noise_blanking();
+#endif
 static void spectral_noise_reduction_3();
 static void AudioNr_RunNoiseReduction(float32_t* inputsamples, float32_t* outputsamples );
 
@@ -360,12 +362,19 @@ void AudioNr_HandleNoiseReduction()
 static void AudioNr_RunNoiseReduction(float32_t* inputsamples, float32_t* outputsamples )
 {
 
+#ifdef USE_POST_FILTER_NOISE_BLANKER
     float32_t* Energy=0;
+#endif
 
+#ifdef USE_POST_FILTER_NOISE_BLANKER
+    // This blanker works on the audio after the receive filter and AGC. There, impulses are already spread over
+    // many samples and cannot be repaired any more, so it had no useful effect. The noise blanker now works
+    // on the IQ stream in audio_driver.c (AudioDriver_RxNoiseBlanker)
     if(is_dsp_nb_active())
     {
         alt_noise_blanking(inputsamples,NR_FFT_SIZE,0,Energy);
     }
+#endif
 
     //    if((ts.dsp_active & DSP_NR_ENABLE) || (ts.dsp_active & DSP_NOTCH_ENABLE))
     if(is_dsp_nr())

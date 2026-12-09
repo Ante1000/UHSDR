@@ -2491,6 +2491,14 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
                                               1);
         snprintf(options,32, "  x%u", ts.dyn_tune_accel);
         break;
+    case MENU_LCD_BRIGHTNESS:  // LCD backlight brightness, shown as 1 (dimmest) ... 6 (brightest)
+    {
+        uint8_t level = LCD_DIMMING_LEVEL_MAX - ts.lcd_backlight_brightness;    // internally 0 is the brightest
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &level, 0, LCD_DIMMING_LEVEL_MAX, LCD_DIMMING_LEVEL_MAX, 1);
+        ts.lcd_backlight_brightness = LCD_DIMMING_LEVEL_MAX - level;
+        snprintf(options,32, "   %u", level + 1);
+    }
+        break;
     case CONFIG_BAND_BUTTON_SWAP:   // Swap position of Band+ and Band- buttons
         var_change = UiDriverMenuItemChangeEnableOnOffFlag(var, mode, &ts.flags1,0,options,&clr, FLAGS1_SWAP_BAND_BTN);
         break;
