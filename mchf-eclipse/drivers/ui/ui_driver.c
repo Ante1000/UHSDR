@@ -6282,7 +6282,9 @@ static void UiAction_ToggleNoiseReduction()
 /**
  * Long press of the DSP button:
  * - in CW only toggles the peak filter on and off
- * - otherwise steps through all other modes (off, NR, notch, NR + notch, manual notch), but never the peak filter
+ * - in all other modes (not FM) it toggles the auto notch together with the current DSP state:
+ *   DSP off -> A-Notch, DSP (NR) on -> NR + A-Notch, and back again from there
+ *   (the manual notch, if active, is switched off the same way)
  */
 static void UiAction_ChangeToNextDspMode()
 {
@@ -6299,20 +6301,27 @@ static void UiAction_ChangeToNextDspMode()
 	}
 	else if(ts.dmod_mode != DEMOD_FM)	  // allow selection/change of DSP only if NOT in FM
 	{
-		uint8_t new_mode = ts.dsp.mode;
-		for (int i = 0; i < DSP_SWITCH_MAX; i++)
+		uint8_t new_mode;
+		switch (ts.dsp.mode)
 		{
-			new_mode++;
-			if (new_mode >= DSP_SWITCH_MAX || new_mode == DSP_SWITCH_PEAK_FILTER)
-			{
-				new_mode = DSP_SWITCH_OFF;	// wrap around, peak filter is skipped
-			}
-			if (UiDriver_IsDspModePermitted(new_mode))
-			{
-				break;
-			}
+		case DSP_SWITCH_NR:
+			new_mode = DSP_SWITCH_NR_AND_NOTCH;
+			break;
+		case DSP_SWITCH_NR_AND_NOTCH:
+			new_mode = DSP_SWITCH_NR;
+			break;
+		case DSP_SWITCH_NOTCH:
+		case DSP_SWITCH_NOTCH_MANUAL:
+			new_mode = DSP_SWITCH_OFF;
+			break;
+		default: // off (or peak filter left over from CW)
+			new_mode = DSP_SWITCH_NOTCH;
+			break;
 		}
-		UiDriver_UpdateDSPmode(new_mode);
+		if (UiDriver_IsDspModePermitted(new_mode))
+		{
+			UiDriver_UpdateDSPmode(new_mode);
+		}
 	}
 }
 

@@ -1781,6 +1781,11 @@ void UiSpectrum_Redraw()
 
 
 
+static float32_t cw_snap_old_delta = 0.0;
+static int cw_snap_old_delta_p = 0;
+static bool cw_snap_visible = false;
+static uint32_t cw_snap_last_update = 0;
+
 //void ui_spectrum_init_cw_snap_display (bool visible)
 void UiSpectrum_InitCwSnapDisplay (bool visible)
 {
@@ -1790,6 +1795,7 @@ void UiSpectrum_InitCwSnapDisplay (bool visible)
 		color = Black;
 		// also erase yellow indicator
         UiLcdHy28_DrawFullRect(ts.Layout->SNAP_CARRIER.x-27, ts.Layout->SNAP_CARRIER.y, 6, 58, Black);
+        cw_snap_visible = false;
 	}
 	//Horizontal lines of box
 	UiLcdHy28_DrawStraightLine(ts.Layout->SNAP_CARRIER.x-27,
@@ -1825,50 +1831,82 @@ void UiSpectrum_InitCwSnapDisplay (bool visible)
             color);
 }
 
+// CW tune indicator (yellow bar in the green frame):
+// one pixel is 10 Hz, the frame covers about +-280 Hz around the sidetone frequency,
+// the offset is strongly lowpass filtered (the raw value jumps by about one FFT bin from update to update)
+// and the bar is removed 5 seconds after the last signal.
+#define CW_SNAP_MAX_DELTA          280.0
+#define CW_SNAP_HZ_PER_PIXEL       10.0
+#define CW_SNAP_ALPHA              0.85      // weight of the old value, one update per spectrum frame while a CW signal is present
+#define CW_SNAP_HIDE_TICKS         500       // ts.sysclock runs at 100 Hz -> 5 seconds
+
+
+static void UiSpectrum_CwSnapErase()
+{
+	if (cw_snap_visible)
+	{
+		UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + cw_snap_old_delta_p + 1,
+				ts.Layout->SNAP_CARRIER.y,
+				6,
+				LCD_DIR_VERTICAL,
+				Black);
+		cw_snap_visible = false;
+	}
+}
+
+/**
+ * @brief removes the tune indicator if there was no signal for 5 seconds, call regularly
+ */
+void UiSpectrum_CwSnapTimeoutCheck()
+{
+	if (cw_snap_visible && (ts.sysclock - cw_snap_last_update) > CW_SNAP_HIDE_TICKS)
+	{
+		UiSpectrum_CwSnapErase();
+	}
+}
+
 void UiSpectrum_CwSnapDisplay (float32_t delta)
 {
-#define max_delta 140.0
-#define divider 5.0
-#define alpha 0.7
-#if	defined(STM32F7) || defined(STM32H7)
-	static float32_t old_delta = 0.0;
-#endif
-
-	static int old_delta_p = 0;
-	if(delta > max_delta)
+	if(delta > CW_SNAP_MAX_DELTA)
 	{
-		delta = max_delta;
+		delta = CW_SNAP_MAX_DELTA;
 	}
-	else if(delta < -max_delta)
+	else if(delta < -CW_SNAP_MAX_DELTA)
 	{
-		delta = -max_delta;
+		delta = -CW_SNAP_MAX_DELTA;
 	}
 
-	// lowpass filtering only for fast processors
-#if	defined(STM32F7) || defined(STM32H7)
-    delta = (1.0 - alpha) * delta + alpha * old_delta;
-#endif
-
-
-	int delta_p = (int)(0.5 + (delta / divider));
-
-	if(delta_p != old_delta_p)
+	if (cw_snap_visible == false)
 	{
-	    UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + old_delta_p + 1,
-	    		ts.Layout->SNAP_CARRIER.y,
-	            6,
-	            LCD_DIR_VERTICAL,
-	            Black);
+		// a new signal after a pause: start with the new value, not with the old one
+		cw_snap_old_delta = delta;
+	}
+	else
+	{
+		cw_snap_old_delta = (1.0 - CW_SNAP_ALPHA) * delta + CW_SNAP_ALPHA * cw_snap_old_delta;
+	}
+	cw_snap_last_update = ts.sysclock;
 
-	    UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + delta_p + 1,
-	    		ts.Layout->SNAP_CARRIER.y,
-	            6,
-	            LCD_DIR_VERTICAL,
-	            Yellow);
-#if	defined(STM32F7) || defined(STM32H7)
-	    old_delta = delta;
-#endif
-		old_delta_p = delta_p;
+	int delta_p = (int)(0.5 + (cw_snap_old_delta / CW_SNAP_HZ_PER_PIXEL));
+
+	if(delta_p != cw_snap_old_delta_p || cw_snap_visible == false)
+	{
+		if (cw_snap_visible)
+		{
+			UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + cw_snap_old_delta_p + 1,
+					ts.Layout->SNAP_CARRIER.y,
+					6,
+					LCD_DIR_VERTICAL,
+					Black);
+		}
+
+		UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + delta_p + 1,
+				ts.Layout->SNAP_CARRIER.y,
+				6,
+				LCD_DIR_VERTICAL,
+				Yellow);
+		cw_snap_old_delta_p = delta_p;
+		cw_snap_visible = true;
 	}
 }
 
@@ -2095,6 +2133,7 @@ static void UiSpectrum_CalculateDBm()
         {
             UiSpectrum_CalculateSnap(Lbin, Ubin, posbin, bin_BW);
         }
+        UiSpectrum_CwSnapTimeoutCheck(); // remove the tune indicator 5 seconds after the last signal
 
         float32_t sum_db = 0.0;
         // determine the sum of all the bin values in the passband

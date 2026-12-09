@@ -39,6 +39,7 @@ void UiSpectrum_CalculateDisplayFilterBW(float32_t* width_pixel_, float32_t* lef
 void UiSpectrum_DisplayFilterBW(void);
 
 void UiSpectrum_InitCwSnapDisplay (bool visible);
+void UiSpectrum_CwSnapTimeoutCheck(void);
 void UiSpectrum_ResetSpectrum(void);
 uint16_t UiSprectrum_CheckNewGraticulePos(uint16_t new_y);
 

@@ -26,7 +26,7 @@
 
 ## 5. DSP button (G2)
 - Short press: toggle NR on/off.
-- Long press: cycle through the full DSP mode list (NR / notch / auto-notch / ...) without PEAK; in CW mode the long press only toggles PEAK.
+- Long press (all modes except CW and FM): toggles the auto notch together with the current state: DSP off -> A-Notch, DSP on (NR) -> NR + A-Notch, and back again. In CW mode the long press only toggles PEAK.
 
 ## 6. AGC threshold (the "AGC" box next to the NB/DSP box)
 - The value in this box is the AGC threshold (knee) in dB: signals weaker than the level it corresponds to are not amplified further. It should sit just above the band noise, which differs between bands and antennas.
@@ -40,6 +40,7 @@
 - LCD backlight brightness is now a menu item (levels 1-6) and stored in EEPROM (new EEPROM ids 435 dynamic tune accel, 436 LCD brightness; existing ids unchanged, `EEPROM_FIRST_UNUSED` = 437). Brightness is no longer changed by pressing the encoder.
 
 ## 9. Display
+- CW tune indicator (yellow bar in the green frame below the MODE box): twice the frequency span (10 Hz per pixel, about +-280 Hz), strongly smoothed so that it no longer jumps around for a steady signal, and removed 5 seconds after the signal has gone.
 - Supply voltage: green 11-14 V, yellow below 11 V, red above 14 V.
 - Memory/band label: "Bnd 20m" style in orange.
 - S-meter bar 2 px taller downwards, the lower (ALC/power) bar 2 px taller (1 px down, 1 px up).
