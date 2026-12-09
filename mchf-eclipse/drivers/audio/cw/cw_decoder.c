@@ -81,7 +81,7 @@ void CwDecode_Filter_Set()
 #define CW_AUTO_LEVEL_ALPHA        0.5      // smoothing of the signal level (per decoder block)
 #define CW_AUTO_NOISE_RATE         0.01     // relative step of the noise tracker per decoder block
 #define CW_AUTO_NOISE_QUANTILE     0.3      // the noise tracker follows the 30% quantile of the signal level
-#define CW_AUTO_NOISE_FACTOR       5.5      // threshold is at least this multiple of the noise level
+#define CW_AUTO_NOISE_FACTOR       5.0      // threshold is at least this multiple of the noise level
 #define CW_AUTO_PEAK_FRACTION      0.35     // and at least this fraction of the (decaying) peak level
 #define CW_AUTO_NOISE_MIN          100.0    // lower limit of the noise level (avoids a zero threshold in silence)
 
@@ -323,7 +323,12 @@ static void CW_Decode_exe(void)
 
 		if (cw_auto_level > cw_auto_noise)
 		{
-			cw_auto_noise *= (1.0 + CW_AUTO_NOISE_RATE * CW_AUTO_NOISE_QUANTILE);
+			// while a mark is being received the noise estimate must not rise, otherwise long dashes / dense
+			// keying pull the noise level up to the signal level and the signal is lost (simulation: up to 75 % wrong)
+			if (cw_state == false)
+			{
+				cw_auto_noise *= (1.0 + CW_AUTO_NOISE_RATE * CW_AUTO_NOISE_QUANTILE);
+			}
 		}
 		else
 		{

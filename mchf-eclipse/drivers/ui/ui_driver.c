@@ -6661,15 +6661,26 @@ static void UiAction_ChangeRxFilterOrFmToneBurst()
 /**
  * Long press of the encoder two button:
  * - AGC box selected (and not FM): next AGC time constant
+ * - BAS or TRB box selected: select the NB box and switch the noise blanker on
  * - otherwise: noise blanker on / off
  */
 static void UiAction_ToggleNoiseblanker()
 {
 	if (ts.enc_two_mode == ENC_TWO_MODE_RF_GAIN && ts.dmod_mode != DEMOD_FM)
 	{
-		agc_wdsp_conf.mode = (agc_wdsp_conf.mode + 1) % 6;
+		agc_wdsp_conf.mode = (agc_wdsp_conf.mode >= 4) ? 0 : (agc_wdsp_conf.mode + 1);   // vLO ... FAS; AGC OFF only via the menu (the CW decoder and the AGC box depend on a working AGC)
 		agc_wdsp_conf.switch_mode = 1; // set flag, so that mode switching really takes place in AGC_prep
 		AudioDriver_AgcWdsp_Set();
+	}
+	else if (ts.enc_two_mode == ENC_TWO_MODE_BASS_GAIN || ts.enc_two_mode == ENC_TWO_MODE_TREBLE_GAIN)
+	{
+		// the NB box is hidden by the BAS/TRB boxes: jump to the NB box and make sure the NB is on
+		ts.enc_two_mode = ENC_TWO_MODE_SIG_PROC;
+		ts.dsp.active |= DSP_NB_ENABLE;
+		if (ts.dsp.nb_setting < 1)
+		{
+			ts.dsp.nb_setting = 1;
+		}
 	}
 	else
 	{
