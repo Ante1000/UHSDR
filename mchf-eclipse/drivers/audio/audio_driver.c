@@ -1049,11 +1049,21 @@ static void AudioDriver_SetRxTxAudioProcessingAudioFilters(uint8_t dmod_mode)
     TxProcessor_Set(dmod_mode);
 }
 
+// zoom level for which the zoom FFT filters (IIR + decimation) are currently set up.
+// The audio interrupt only runs the zoom filters if this matches sd.magnify, because
+// sd.magnify is changed by the UI before the filters are reconfigured. Without this check
+// the interrupt would run the filters with a NULL coefficient pointer (magnify 0 has no
+// filter) or the wrong decimation factor, which can leave garbage/NaN in the filter states.
+static volatile uint8_t zoom_filter_magnify = 0xFF;
+
 /**
  * Sets up the spectrum filters according to the current zoom level
  */
 static void AudioDriver_Spectrum_Set()
 {
+    zoom_filter_magnify = 0xFF;     // filters are being changed, do not use them until we are done
+    __DSB();
+
     // this sets the coefficients for the ZoomFFT decimation filter
     // according to the desired magnification mode sd.magnify.
     // The magnification is 2^sd.magnify (0 - 5 -> 1x - 32x)
@@ -1063,26 +1073,36 @@ static void AudioDriver_Spectrum_Set()
     }
 
     // for 0 the mag_coeffs will a NULL  ptr, since the filter is not going to be used in this  mode!
-    IIR_biquad_Zoom_FFT_I.pCoeffs = mag_coeffs[sd.magnify];
-    IIR_biquad_Zoom_FFT_Q.pCoeffs = mag_coeffs[sd.magnify];
+    const uint8_t magnify = sd.magnify;
+
+    IIR_biquad_Zoom_FFT_I.pCoeffs = mag_coeffs[magnify];
+    IIR_biquad_Zoom_FFT_Q.pCoeffs = mag_coeffs[magnify];
+
+    // old filter states belong to the previous coefficients, so start clean.
+    // numStages * 4 state variables each
+    memset(IIR_biquad_Zoom_FFT_I.pState, 0, IIR_biquad_Zoom_FFT_I.numStages * 4 * sizeof(float32_t));
+    memset(IIR_biquad_Zoom_FFT_Q.pState, 0, IIR_biquad_Zoom_FFT_Q.numStages * 4 * sizeof(float32_t));
 
 
     // Set up ZOOM FFT FIR decimation filters
-    // switch right FIR decimation filter depending on sd.magnify
+    // switch right FIR decimation filter depending on magnify
 
     arm_fir_decimate_init_f32(&DECIMATE_ZOOM_FFT_I,
-            FirZoomFFTDecimate[sd.magnify].numTaps,
-            (1 << sd.magnify),          // Decimation factor
-            FirZoomFFTDecimate[sd.magnify].pCoeffs,
+            FirZoomFFTDecimate[magnify].numTaps,
+            (1 << magnify),          // Decimation factor
+            FirZoomFFTDecimate[magnify].pCoeffs,
             decimZoomFFTIState,            // Filter state variables
             FIR_RXAUDIO_BLOCK_SIZE);
 
     arm_fir_decimate_init_f32(&DECIMATE_ZOOM_FFT_Q,
-            FirZoomFFTDecimate[sd.magnify].numTaps,
-            (1 << sd.magnify),          // Decimation factor
-            FirZoomFFTDecimate[sd.magnify].pCoeffs,
+            FirZoomFFTDecimate[magnify].numTaps,
+            (1 << magnify),          // Decimation factor
+            FirZoomFFTDecimate[magnify].pCoeffs,
             decimZoomFFTQState,            // Filter state variables
             FIR_RXAUDIO_BLOCK_SIZE);
+
+    __DSB();
+    zoom_filter_magnify = magnify;   // filters are ready for this zoom level
 }
 
 /**
@@ -1859,10 +1879,12 @@ static void AudioDriver_SpectrumNoZoomProcessSamples(iq_buffer_t* iq_puf_b, cons
  */
 static void AudioDriver_SpectrumZoomProcessSamples(iq_buffer_t* iq_buf_p,  const uint16_t blockSize)
 {
+    const uint8_t magnify = sd.magnify;
+
     if(sd.reading_ringbuffer == false && sd.fft_iq_len > 0)
     {
-        if(sd.magnify != 0)        //
-            // magnify 2, 4, 8, 16, or 32
+        if(magnify != 0 && magnify == zoom_filter_magnify)        //
+            // magnify 2, 4, 8, 16, or 32, and the filters have been set up for exactly this zoom level
         {
             // ZOOM FFT
             // is used here to have a very close look at a small part
@@ -1898,7 +1920,7 @@ static void AudioDriver_SpectrumZoomProcessSamples(iq_buffer_t* iq_buf_p,  const
             arm_fir_decimate_f32(&DECIMATE_ZOOM_FFT_Q, decim_iq_buf.q_buffer, decim_iq_buf.q_buffer, blockSize);
             // collect samples for spectrum display 256-point-FFT
 
-            AudioDriver_SpectrumCopyIqBuffers(&decim_iq_buf, blockSize/ (1<<sd.magnify));
+            AudioDriver_SpectrumCopyIqBuffers(&decim_iq_buf, blockSize/ (1<<magnify));
             sd.FFT_frequency = ts.tune_freq + AudioDriver_GetTranslateFreq(); // spectrum shows center at translate frequency, LO + Translate Freq  is center frequency;
 
             // TODO: also insert sample collection for snap carrier here
@@ -2316,6 +2338,123 @@ static void AudioDriver_RxHandleIqCorrection(float32_t* i_buffer, float32_t* q_b
 }
 
 
+// ---- IQ level noise blanker -------------------------------------------------------------
+// Works on the IQ stream at IQ_SAMPLE_RATE before any filtering, decimation or AGC, where impulse
+// noise (ignition, switching supplies, power line arcing) is still short and very strong.
+// After the narrow receive filters such an impulse is spread over many samples and cannot be removed any more.
+// A sample whose magnitude exceeds a multiple of the running average magnitude is an impulse,
+// it (plus a few samples before and after it) is replaced by zero.
+#define NB_IQ_DELAY         12      // delay line length in samples, must be larger than NB_IQ_PRE_BLANK
+#define NB_IQ_PRE_BLANK     4       // number of samples before the detected one which are blanked as well
+#define NB_IQ_POST_BLANK    12      // number of samples after the detected one which are blanked as well
+#define NB_IQ_MAX_RUN       240     // if more samples in a row are detected as "impulse" it is a level change, not an impulse
+#define NB_IQ_AVG_RATE      0.0002f // averaging rate of the magnitude average
+#define NB_IQ_THR_MAX       8.0f    // threshold (x average magnitude) at setting 1: only very strong impulses
+#define NB_IQ_THR_MIN       3.0f    // threshold at MAX_NB_SETTING: triggers on the noise peaks, about 1% of samples
+
+static void AudioDriver_RxNoiseBlanker(float32_t* i_buf, float32_t* q_buf, const uint16_t blockSize)
+{
+    static float32_t delay_i[NB_IQ_DELAY];
+    static float32_t delay_q[NB_IQ_DELAY];
+    static bool      delay_blank[NB_IQ_DELAY];
+    static uint8_t   wr_idx = 0;
+    static uint8_t   blank_left = 0;
+    static uint16_t  run_len = 0;
+    static float32_t mag_avg = 0.0f;
+    static bool      was_active = false;
+
+    if (is_dsp_nb_active() == false)
+    {
+        was_active = false;     // state is restarted when it gets enabled again
+        return;
+    }
+
+    if (was_active == false)
+    {
+        was_active = true;
+        memset(delay_i, 0, sizeof(delay_i));
+        memset(delay_q, 0, sizeof(delay_q));
+        memset(delay_blank, 0, sizeof(delay_blank));
+        wr_idx = 0;
+        blank_left = 0;
+        run_len = 0;
+        mag_avg = 0.0f;
+    }
+
+    const float32_t threshold_factor = NB_IQ_THR_MAX - ((NB_IQ_THR_MAX - NB_IQ_THR_MIN) / (float32_t)(MAX_NB_SETTING - 1)) * (float32_t)(ts.dsp.nb_setting - 1);
+
+    for (uint16_t n = 0; n < blockSize; n++)
+    {
+        const float32_t cur_i = i_buf[n];
+        const float32_t cur_q = q_buf[n];
+        const float32_t mag = sqrtf(cur_i * cur_i + cur_q * cur_q);
+
+        if (mag_avg <= 0.0f)
+        {
+            mag_avg = mag;      // first sample(s)
+        }
+
+        const bool is_impulse = mag > threshold_factor * mag_avg;
+        bool blank_cur = false;
+
+        if (is_impulse)
+        {
+            if (run_len < 0xFFFF)
+            {
+                run_len++;
+            }
+            // The average also follows (limited) during an impulse. For a real impulse this is negligible,
+            // but after a jump of the signal level it makes the average catch up quickly,
+            // so we do not keep blanking a signal which is just stronger now.
+            float32_t avg_rate = NB_IQ_AVG_RATE * (1.0f + (float32_t)(run_len / 4));
+            if (avg_rate > 0.02f)
+            {
+                avg_rate = 0.02f;
+            }
+            const float32_t mag_limited = fminf(mag, 1.5f * threshold_factor * mag_avg);
+            mag_avg += avg_rate * (mag_limited - mag_avg);
+
+            if (run_len <= NB_IQ_MAX_RUN)
+            {
+                blank_cur = true;
+                blank_left = NB_IQ_POST_BLANK;
+                // blank the samples before the impulse too (they are still in the delay line)
+                for (uint8_t p = 1; p <= NB_IQ_PRE_BLANK; p++)
+                {
+                    delay_blank[(wr_idx + NB_IQ_DELAY - p) % NB_IQ_DELAY] = true;
+                }
+            }
+            else
+            {
+                blank_left = 0;     // too long to be an impulse, it is a level change
+            }
+        }
+        else
+        {
+            run_len = 0;
+            mag_avg += NB_IQ_AVG_RATE * (mag - mag_avg);
+            if (blank_left > 0)
+            {
+                blank_left--;
+                blank_cur = true;
+            }
+        }
+
+        // the oldest sample of the delay line is the output
+        const float32_t out_i = delay_i[wr_idx];
+        const float32_t out_q = delay_q[wr_idx];
+        const bool out_blank = delay_blank[wr_idx];
+
+        delay_i[wr_idx] = cur_i;
+        delay_q[wr_idx] = cur_q;
+        delay_blank[wr_idx] = blank_cur;
+        wr_idx = (wr_idx + 1) % NB_IQ_DELAY;
+
+        i_buf[n] = out_blank ? 0.0f : out_i;
+        q_buf[n] = out_blank ? 0.0f : out_q;
+    }
+}
+
 /**
  * This function is the interrupt side interface of the Noise Reduction
  * @param blockSizeDecim
@@ -2498,7 +2637,7 @@ static void RxProcessor_DemodAudioPostprocessing(float32_t (*a_buffer)[AUDIO_BLO
     }
 #endif
 
-    if (sampleRateDecim == 12000 && (is_dsp_nb_active() || is_dsp_nr())) //start of new nb or new noise reduction
+    if (sampleRateDecim == 12000 && is_dsp_nr()) //start of new noise reduction
     {
         // NR_in and _out buffers are using the same physical space than the freedv_iq_buffer in a
         // shared MultiModeBuffer union.
@@ -2684,6 +2823,9 @@ static void AudioDriver_RxProcessor(IqSample_t * const srcCodec, AudioSample_t *
             arm_scale_f32 (adb.iq_buf.q_buffer, IQ_BIT_SCALE_DOWN, adb.iq_buf.q_buffer, blockSize);
         }
         AudioDriver_RxHandleIqCorrection(adb.iq_buf.i_buffer, adb.iq_buf.q_buffer, blockSize);
+
+        // impulse noise blanker, has to work on the unfiltered IQ stream
+        AudioDriver_RxNoiseBlanker(adb.iq_buf.i_buffer, adb.iq_buf.q_buffer, blockSize);
 
         // at this point we have phase corrected IQ @ IQ_SAMPLE_RATE, unshifted in adb.iq_buf.i_buffer, adb.iq_buf.q_buffer
 

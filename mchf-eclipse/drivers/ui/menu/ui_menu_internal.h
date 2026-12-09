@@ -314,6 +314,8 @@ enum
     CONFIG_RTC_RESET,
     CONFIG_RTC_CALIB,
     MENU_DYNAMICTUNE,
+    MENU_DYNAMICTUNE_ACCEL,
+    MENU_LCD_BRIGHTNESS,
     MENU_DIGITAL_MODE_SELECT,
     MENU_DEBUG_CW_OFFSET_SHIFT_KEEP_SIGNAL,
     CONFIG_SMETER_ATTACK,
@@ -388,6 +390,9 @@ typedef struct
 #define MENU_START_IDX 0
 
 extern const MenuGroupDescriptor groups[];
+
+// sets all menu groups to the folded state, implemented where the size of groups[] is known
+void UiMenu_FoldAllGroups(void);
 
 void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int var, char* options, const char** txt_ptr_ptr, uint32_t* clr_ptr);
 void UiMenu_DisplayValue(const char* value,uint32_t clr,uint16_t pos);

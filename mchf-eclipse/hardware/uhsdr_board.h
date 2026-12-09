@@ -498,6 +498,10 @@ typedef struct TransceiverState
 #define FLAGS1_REVERSE_Y_TOUCHSCREEN	0x8000  // 1 = Y direcction of touchscreen is mirrored
 
     uint16_t    expflags1;              // Used to hold flags for options in Debug/Expert menu, stored in EEPROM location "EEPROM_EXPFLAGS1"
+    uint8_t     dyn_tune_accel;         // factor (1...10) applied to the VFO step multiplier of dynamic tune when turning fast, stored in EEPROM location "EEPROM_DYN_TUNE_ACCEL"
+#define DYN_TUNE_ACCEL_MIN              1       // no extra acceleration
+#define DYN_TUNE_ACCEL_MAX              10
+#define DYN_TUNE_ACCEL_DEFAULT          2
 #define EXPFLAGS1_SMOOTH_DYNAMIC_TUNE   0x01    // 1 = Smooth dynamic tune is ON
 // #define EXPFLAGS1_RESERVE_1          0x02    // Reserve flag for options in Debug/Expert menu
 // #define EXPFLAGS1_RESERVE_2          0x04    // Reserve flag for options in Debug/Expert menu

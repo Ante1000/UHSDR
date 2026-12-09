@@ -135,11 +135,11 @@ const UhsdrButtonLogical_t buttons[BUTTON_NUM] =
         {BUTTON_PWR_PRESSED,    "Power"},       // 16 / S17 Power Button
         {TOUCHSCREEN_ACTIVE,    "Touch"},                 // 17 TP "Button"
 #ifdef UI_BRD_OVI40
+        {BUTTON_F6_PRESSED,     "F6" },
         {BUTTON_E1_PRESSED,     "E1" },
         {BUTTON_E2_PRESSED,     "E2" },
         {BUTTON_E3_PRESSED,     "E3" },
         {BUTTON_E4_PRESSED,     "E4" },
-        {BUTTON_F6_PRESSED,     "F6" },
         {BUTTON_L1_PRESSED,     "L1" },
 #endif
 };

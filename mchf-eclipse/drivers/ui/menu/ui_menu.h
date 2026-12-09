@@ -36,6 +36,8 @@ void UiMenu_RenderChangeItemValue(int16_t pot_diff);
 void UiMenu_RenderChangeItem(int16_t pot_diff);
 void UiMenu_RenderLastScreen(void);
 void UiMenu_RenderFirstScreen(void);
+void UiMenu_CollapseAllGroups(void); // fold all groups, restart at first entry (on menu exit)
+void UiMenu_ToggleGroupAtCursor(void); // fold/unfold group at cursor (F6)
 bool UiMenu_RenderNextScreen(void); // returns true if screen was changed, i.e. not last screen
 bool UiMenu_RenderPrevScreen(void); // returns true if screen was changed, i.e. not first screen
 
