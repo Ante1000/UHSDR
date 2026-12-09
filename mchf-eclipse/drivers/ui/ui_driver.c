@@ -7088,6 +7088,7 @@ static const keyaction_descr_t keyactions_normal[] =
 #ifdef UI_BRD_OVI40
 		{ BUTTON_F6_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
 		{ BUTTON_L1_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
+		{ BUTTON_E4_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
 #endif
 };
 
@@ -7099,6 +7100,7 @@ static const keyaction_descr_t keyactions_menu[] =
 #ifdef UI_BRD_OVI40
 		{ BUTTON_F6_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
 		{ BUTTON_L1_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
+		{ BUTTON_E4_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
 #endif
 };
 
