@@ -3,9 +3,9 @@
  *
  * Experimental: measurement of the frequency of a steady carrier from the audio tone it produces in USB / LSB.
  *
- * Principle: the demodulated audio is mixed with a 1000 Hz oscillator, integrated in blocks of 25 ms
- * (complex baseband, bandwidth 40 Hz). The phase of the blocks is unwrapped and a straight line is fitted
- * over a window of 10 s. The slope of the line is the offset of the tone from 1000 Hz (resolution in the mHz range
+ * Principle: the demodulated audio is mixed with a 1000 Hz oscillator, integrated in blocks of 5 ms
+ * (complex baseband, bandwidth 200 Hz). The phase of the blocks is unwrapped and a straight line is fitted
+ * over a window of 20 s. The slope of the line is the offset of the tone from 1000 Hz (resolution in the mHz range
  * for a good signal). The measured carrier frequency is dial frequency (including RIT) +/- tone.
  * The audio sample rate is derived from the audio codec clock, whose error (some 10 ppm) is negligible for a tone of 1 kHz.
  */
@@ -15,16 +15,18 @@
 #include "uhsdr_board.h"
 #include "radio_management.h"
 #include "ui_driver.h"
+#include "audio_driver.h"
 #include "freq_meas.h"
 
 #define FM_SAMPLERATE       12000
 #define FM_TONE_HZ          1000
-#define FM_BLOCK_SAMPLES    300                                 // 25 ms
-#define FM_BLOCKS_PER_WINDOW 400                                // 10 s
+#define FM_BLOCK_SAMPLES    60                                  // 5 ms: unambiguous phase for tones within 1000 +/- 100 Hz
+#define FM_BLOCKS_PER_WINDOW 4000                               // 20 s
+#define FM_LOCK_BLOCKS      100                                 // 0.5 s used for the coarse frequency estimate
 #define FM_BLOCK_SECONDS    ((float)FM_BLOCK_SAMPLES / FM_SAMPLERATE)
-#define FM_RMS_WEAK         0.8                                 // rad, residual of the phase fit: above this the result is marked as unsure
-#define FM_RMS_NOTONE       1.3                                 // rad, above this there is no usable tone (noise gives ~1.8)
-#define FM_PROMPT           "Set 4.995/9.995/14.995 USB. Measuring..."
+#define FM_RMS_WEAK         1.0                                 // rad, residual of the phase fit: above this the result is marked as unsure
+#define FM_RMS_NOTONE       1.6                                 // rad, above this there is no usable tone (noise gives ~1.8)
+#define FM_PROMPT           "Set 4.995, 9.995 or 14.995 MHz"
 #define FM_MSG_TIME         300                                 // 3 s in 10 ms ticks
 
 typedef struct
@@ -46,14 +48,17 @@ static bool osc_init = false;
 static float acc_i, acc_q;
 static int32_t acc_count;
 static int32_t blk_count;
-static double prev_theta, phase_unwrapped;
+static double prev_theta, phase_unwrapped, slope_est;
+static double prev_i, prev_q, c_re, c_im;
 static double sum_k, sum_p, sum_kp, sum_pp, sum_kk;
 
 // UI side state
 static bool ui_active = false;
 static uint32_t ui_seq = 0;
 static uint32_t dial_start;
-static uint8_t mode_start;
+static uint8_t mode_start, band_start, vfo_start;
+static int16_t rit_start;
+static uint32_t dsp_start;
 static uint32_t msg_until = 0;
 static bool msg_shown = false;
 
@@ -68,6 +73,8 @@ static void FreqMeas_ResetWindow()
     acc_count = 0;
     blk_count = 0;
     phase_unwrapped = 0.0;
+    c_re = c_im = prev_i = prev_q = 0.0;
+    slope_est = 0.0;
     sum_k = sum_p = sum_kp = sum_pp = sum_kk = 0.0;
 }
 
@@ -109,14 +116,33 @@ void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
             osc_re *= norm;
             osc_im *= norm;
 
-            double theta = atan2((double)acc_q, (double)acc_i);
-            if (blk_count == 0)
+            const double zi = acc_i, zq = acc_q;
+            const double theta = atan2(zq, zi);
+
+            if (blk_count > 0)
             {
+                // lag-1 autocorrelation of the block values: its angle is the phase advance per block, unambiguous within +/- 100 Hz
+                c_re += zi * prev_i + zq * prev_q;
+                c_im += zq * prev_i - zi * prev_q;
+            }
+            prev_i = zi;
+            prev_q = zq;
+
+            if (blk_count == FM_LOCK_BLOCKS)
+            {
+                // coarse estimate done, start the phase tracking
+                slope_est = atan2(c_im, c_re);
                 phase_unwrapped = 0.0;
             }
-            else
+            else if (blk_count > FM_LOCK_BLOCKS)
             {
-                double diff = theta - prev_theta;
+                // unwrap relative to the predicted phase advance; the prediction is refined with the data collected so far
+                const int32_t tracked = blk_count - FM_LOCK_BLOCKS;
+                if (tracked >= 50)
+                {
+                    slope_est = phase_unwrapped / (double)(tracked - 1);
+                }
+                double diff = theta - prev_theta - slope_est;
                 while (diff > PI)
                 {
                     diff -= 2.0 * PI;
@@ -125,16 +151,19 @@ void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
                 {
                     diff += 2.0 * PI;
                 }
-                phase_unwrapped += diff;
+                phase_unwrapped += slope_est + diff;
             }
             prev_theta = theta;
 
-            const double k = blk_count;
-            sum_k += k;
-            sum_kk += k * k;
-            sum_p += phase_unwrapped;
-            sum_kp += k * phase_unwrapped;
-            sum_pp += phase_unwrapped * phase_unwrapped;
+            if (blk_count >= FM_LOCK_BLOCKS)
+            {
+                const double k = blk_count - FM_LOCK_BLOCKS;
+                sum_k += k;
+                sum_kk += k * k;
+                sum_p += phase_unwrapped;
+                sum_kp += k * phase_unwrapped;
+                sum_pp += phase_unwrapped * phase_unwrapped;
+            }
 
             acc_i = acc_q = 0.0;
             acc_count = 0;
@@ -142,7 +171,7 @@ void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
 
             if (blk_count >= FM_BLOCKS_PER_WINDOW)
             {
-                const double n = blk_count;
+                const double n = blk_count - FM_LOCK_BLOCKS;
                 const double den = n * sum_kk - sum_k * sum_k;
                 const double slope = (n * sum_kp - sum_k * sum_p) / den;               // rad per block
                 const double icpt = (sum_p - slope * sum_k) / n;
@@ -171,9 +200,32 @@ static void FreqMeas_PutText(const char* txt)
     }
 }
 
-static bool FreqMeas_ModeOk()
+#define FM_DSP_MASK (DSP_NR_ENABLE|DSP_NR_POSTAGC_ENABLE|DSP_NOTCH_ENABLE|DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE|DSP_NB_ENABLE)
+
+/**
+ * @brief remember the radio settings which must not change during the measurement
+ */
+static void FreqMeas_TakeSnapshot()
 {
-    return ts.dmod_mode == DEMOD_USB || ts.dmod_mode == DEMOD_LSB;
+    dial_start = RadioManagement_GetRXDialFrequency();
+    mode_start = ts.dmod_mode;
+    band_start = ts.band->band_mode;
+    vfo_start = get_active_vfo();
+    rit_start = ts.rit_value;
+    dsp_start = ts.dsp.active & FM_DSP_MASK;
+}
+
+static bool FreqMeas_SettingsUnchanged()
+{
+    return ts.txrx_mode == TRX_MODE_RX
+            && ts.menu_mode == false
+            && ts.dmod_mode == DEMOD_USB
+            && RadioManagement_GetRXDialFrequency() == dial_start
+            && ts.dmod_mode == mode_start
+            && ts.band->band_mode == band_start
+            && get_active_vfo() == vfo_start
+            && ts.rit_value == rit_start
+            && (ts.dsp.active & FM_DSP_MASK) == dsp_start;
 }
 
 static void FreqMeas_Stop(const char* msg)
@@ -195,8 +247,9 @@ static void FreqMeas_Stop(const char* msg)
 
 static void FreqMeas_Start()
 {
-    dial_start = RadioManagement_GetRXDialFrequency();
-    mode_start = ts.dmod_mode;
+    // USB, DSP / NR / notch / NB off and RIT 0, so that dial + tone is the carrier frequency
+    UiDriver_PrepareFreqMeasurement();
+    FreqMeas_TakeSnapshot();
     ui_seq = fm.result_seq;
     fm.reset = true;
     fm.run = true;
@@ -211,13 +264,13 @@ void FreqMeas_Toggle()
     {
         FreqMeas_Stop(NULL);
     }
-    else if (ts.txrx_mode == TRX_MODE_RX && FreqMeas_ModeOk() && ts.menu_mode == false)
+    else if (ts.txrx_mode == TRX_MODE_RX && ts.menu_mode == false && ts.tune == false)
     {
         FreqMeas_Start();
     }
     else
     {
-        FreqMeas_Stop("Freq. measurement: select USB or LSB first");
+        FreqMeas_Stop("Freq. measurement: only in RX");
     }
 }
 
@@ -228,13 +281,13 @@ static void FreqMeas_ShowResult(const uint32_t dial_now)
     char txt[64];
     if (fm.valid == false)
     {
-        snprintf(txt, sizeof(txt), "No steady 1 kHz tone (set dial 1 kHz lower)");
+        snprintf(txt, sizeof(txt), "Out of range or bad signal");
     }
     else
     {
-        // carrier = dial + tone in USB, dial - tone in LSB; all in 0.01 Hz units (integer arithmetic, no float printf)
+        // carrier = dial + tone (USB); all in 0.01 Hz units (integer arithmetic, no float printf)
         const int32_t tone_chz = (int32_t)(fm.tone_hz * 100.0 + (fm.tone_hz >= 0 ? 0.5 : -0.5));
-        const int64_t carrier_chz = (int64_t)dial_now * 100 + (ts.dmod_mode == DEMOD_USB ? tone_chz : -tone_chz);
+        const int64_t carrier_chz = (int64_t)dial_now * 100 + tone_chz;
 
         const int64_t carrier_dhz = (carrier_chz + 5) / 10;                 // rounded to 0.1 Hz
         const uint32_t khz = (uint32_t)(carrier_dhz / 10000);
@@ -288,19 +341,10 @@ void FreqMeas_UiHandler()
     {
         const uint32_t dial_now = RadioManagement_GetRXDialFrequency();
 
-        if (ts.txrx_mode != TRX_MODE_RX || FreqMeas_ModeOk() == false || ts.menu_mode == true)
+        if (FreqMeas_SettingsUnchanged() == false)
         {
-            // conditions changed: abort
+            // band, VFO, mode, DSP, RIT, frequency changed or TX / menu: leave the measurement
             FreqMeas_Stop(ts.menu_mode ? NULL : "Freq. measurement stopped");
-        }
-        else if (dial_now != dial_start || ts.dmod_mode != mode_start)
-        {
-            // dial, mode or RIT changed: the window is not valid any more
-            dial_start = dial_now;
-            mode_start = ts.dmod_mode;
-            fm.reset = true;
-            ui_seq = fm.result_seq;
-            FreqMeas_PutText(FM_PROMPT);
         }
         else if (fm.result_seq != ui_seq)
         {

@@ -240,6 +240,7 @@ void UiAction_ChangeFrequencyByTouch(void);
 void Codec_RestartI2S(void);
 uint32_t UiDriver_GetActiveDSPFunctions(void);
 void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode);
+void UiDriver_PrepareFreqMeasurement(void);
 bool UiDriver_CheckTouchRegion(const UiArea_t* tr_p);
 void UiDriver_Power2String(char* txt, size_t txt_len,uint32_t power_mW);
 

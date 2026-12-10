@@ -6272,6 +6272,31 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 }
 
 /**
+ * @brief prepares the radio for the carrier frequency measurement (freq_meas.c): USB, DSP / NR / notch / NB off, RIT 0
+ */
+void UiDriver_PrepareFreqMeasurement()
+{
+    if (ts.dmod_mode != DEMOD_USB)
+    {
+        UiDriver_SetDemodMode(DEMOD_USB);
+    }
+
+    if (ts.rit_value != 0)
+    {
+        ts.rit_value = 0;
+        UiDriver_DisplayRit(0);
+        UiDriver_FrequencyUpdateLOandDisplay(false);
+    }
+
+    UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
+    // the noise blanker and the post AGC noise reduction are not covered by the DSP mode
+    ts.dsp.active &= ~(DSP_NB_ENABLE|DSP_NR_POSTAGC_ENABLE);
+    ts.dsp.active_toggle = ts.dsp.active;
+    AudioDriver_SetProcessingChain(ts.dmod_mode, true);
+    UiDriver_DisplayEncoderTwoMode();
+}
+
+/**
  * Short press of the DSP button: toggles between DSP off and noise reduction
  */
 static void UiAction_ToggleNoiseReduction()
