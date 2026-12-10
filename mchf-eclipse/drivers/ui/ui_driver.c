@@ -180,12 +180,12 @@ typedef enum {
 
 
 // Tuning steps
-const ulong tune_steps[T_STEP_MAX_STEPS] =
+ulong tune_steps[T_STEP_MAX_STEPS] =
 {
 		T_STEP_1HZ,
 		T_STEP_10HZ,
 		T_STEP_100HZ,
-		T_STEP_20HZ,
+		T_STEP_20HZ,        // changed to 500 Hz by UiDriver_UpdateTuningStepSlot if the 500 Hz and 5 kHz steps are on
 		T_STEP_1KHZ,
 		T_STEP_5KHZ,
 		T_STEP_9KHZ,
@@ -2717,6 +2717,23 @@ static void UiDriver_UpdateLcdFreq(uint32_t dial_freq, uint16_t color, uint16_t 
     UiDriver_UpdateFreqDisplay(disp_freq, pos_x_loc, pos_y_loc, color, digit_font);
 }
 
+/**
+ * @brief Sets the value of the tuning step slot T_STEP_20HZ_IDX according to the menu option "5kHz and 500Hz VFO steps":
+ *        ON: 500 Hz (and the 5 kHz step is offered), OFF: 20 Hz (CW only). Moves the selected step to a valid one if needed.
+ */
+void UiDriver_UpdateTuningStepSlot(void)
+{
+	tune_steps[T_STEP_20HZ_IDX] = ts.vfo_steps_500_5k ? 500 : T_STEP_20HZ;
+
+	if (ts.vfo_steps_500_5k == 0)
+	{
+		// the 20 Hz step is not stored, 5 kHz does not exist in this case
+		if (df.selected_idx == T_STEP_20HZ_IDX && ts.dmod_mode != DEMOD_CW) { df.selected_idx = T_STEP_100HZ_IDX; }
+		else if (df.selected_idx == T_STEP_5KHZ_IDX) { df.selected_idx = T_STEP_1KHZ_IDX; }
+	}
+	df.tuning_step = tune_steps[df.selected_idx];
+}
+
 //*----------------------------------------------------------------------------
 //* Function Name       : UiDriverChangeTuningStep
 //* Object              : Change tunning step
@@ -2728,19 +2745,32 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 {
     const int8_t step = is_up ? +1 : -1;
 
-	// the order in which the tuning steps are offered; steps not listed here (500 Hz, 5 kHz) are disabled
-	static const uint8_t step_order[] =
+	// the order in which the tuning steps are offered
+	static const uint8_t step_order_with_500_5k[] =
 	{
-			T_STEP_1HZ_IDX, T_STEP_10HZ_IDX, T_STEP_20HZ_IDX, T_STEP_100HZ_IDX, T_STEP_1KHZ_IDX,
+			T_STEP_1HZ_IDX, T_STEP_10HZ_IDX, T_STEP_100HZ_IDX, T_STEP_20HZ_IDX /* 500 Hz */, T_STEP_1KHZ_IDX, T_STEP_5KHZ_IDX,
+			T_STEP_9KHZ_IDX, T_STEP_10KHZ_IDX, T_STEP_100KHZ_IDX, T_STEP_1MHZ_IDX, T_STEP_10MHZ_IDX
+	};
+	static const uint8_t step_order_without_500_5k[] =
+	{
+			T_STEP_1HZ_IDX, T_STEP_10HZ_IDX, T_STEP_20HZ_IDX /* CW only */, T_STEP_100HZ_IDX, T_STEP_1KHZ_IDX,
 			T_STEP_9KHZ_IDX, T_STEP_10KHZ_IDX, T_STEP_100KHZ_IDX, T_STEP_1MHZ_IDX, T_STEP_10MHZ_IDX
 	};
 
-	int32_t count = sizeof(step_order)/sizeof(*step_order);
+	const uint8_t* step_order = ts.vfo_steps_500_5k ? step_order_with_500_5k : step_order_without_500_5k;
+	int32_t count = ts.vfo_steps_500_5k ? sizeof(step_order_with_500_5k) : sizeof(step_order_without_500_5k);
 
 	if((!ts.xvtr_adjust_flag) && (!ts.xverter_mode))
 	{
-		// are we NOT in "transverter adjust" or transverter mode *NOT* on?
-		count = 8;  // everything up to and including 100 kHz
+		// are we NOT in "transverter adjust" or transverter mode *NOT* on? everything up to and including 100 kHz
+		for (int32_t i = 0; i < count; i++)
+		{
+			if (step_order[i] == T_STEP_100KHZ_IDX)
+			{
+				count = i + 1;
+				break;
+			}
+		}
 	}
 
 	int32_t pos = 0;
@@ -2758,8 +2788,8 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 	{
 		pos = (pos + step + count) % count;
 		idx = step_order[pos];
-		// 20 Hz step only in CW mode, 9 kHz step only on MW and LW
-	} while ((idx == T_STEP_20HZ_IDX && ts.dmod_mode != DEMOD_CW)
+		// the 20 Hz step only in CW mode, 9 kHz step only on MW and LW
+	} while ((idx == T_STEP_20HZ_IDX && ts.vfo_steps_500_5k == 0 && ts.dmod_mode != DEMOD_CW)
 			|| (idx == T_STEP_9KHZ_IDX && ((df.tune_old) > 1600001)));
 
 	df.tuning_step	= tune_steps[idx];
@@ -3484,10 +3514,11 @@ static bool UiDriver_CheckFrequencyEncoder()
 
 			// extra acceleration (menu "Dyn. Tune Accel.") only once the fast tuning ranges above are reached,
 			// never more than 100 kHz per encoder step and never less than the multiplier we already have
-			if (enc_multiplier > 1 && ts.dyn_tune_accel > 1)
+			const uint8_t dyn_tune_accel = (ts.dmod_mode == DEMOD_CW) ? ts.dyn_tune_accel_cw : ts.dyn_tune_accel;
+			if (enc_multiplier > 1 && dyn_tune_accel > 1)
 			{
 				int accel_limit = 100000 / (int)df.tuning_step;
-				int accel_multiplier = enc_multiplier * ts.dyn_tune_accel;
+				int accel_multiplier = enc_multiplier * dyn_tune_accel;
 				if (accel_multiplier > accel_limit)
 				{
 					accel_multiplier = accel_limit;
@@ -6360,6 +6391,26 @@ static const struct
 	{ BAND_MODE_6,  50100000 },
 };
 
+// start frequencies of the CW sub bands used by the F6 "default" button in CW mode
+static const struct
+{
+	band_mode_t band_mode;
+	uint32_t freq;
+} band_start_freq_cw[] =
+{
+	{ BAND_MODE_160, 1810000 },
+	{ BAND_MODE_80,  3500000 },
+	{ BAND_MODE_60,  5351500 },
+	{ BAND_MODE_40,  7000000 },
+	{ BAND_MODE_30, 10100000 },
+	{ BAND_MODE_20, 14000000 },
+	{ BAND_MODE_17, 18068000 },
+	{ BAND_MODE_15, 21000000 },
+	{ BAND_MODE_12, 24890000 },
+	{ BAND_MODE_10, 28000000 },
+	{ BAND_MODE_6,  50000000 },
+};
+
 /**
  * @brief F6 button: back to 100 Hz tuning step and to the default (center) frequency of the current band
  */
@@ -6377,11 +6428,15 @@ static void UiAction_SetDefaultStepAndBandFrequency()
 
 		if (ts.xverter_mode == false)
 		{
-			for (uint32_t idx = 0; idx < sizeof(band_center_freq)/sizeof(*band_center_freq); idx++)
+			// CW: start of the CW part of the band, all other modes: center of the band
+			const bool cw = (ts.dmod_mode == DEMOD_CW);
+			const uint32_t num = cw ? sizeof(band_start_freq_cw)/sizeof(*band_start_freq_cw) : sizeof(band_center_freq)/sizeof(*band_center_freq);
+			for (uint32_t idx = 0; idx < num; idx++)
 			{
-				if (band_center_freq[idx].band_mode == ts.band->band_mode)
+				const band_mode_t bm = cw ? band_start_freq_cw[idx].band_mode : band_center_freq[idx].band_mode;
+				if (bm == ts.band->band_mode)
 				{
-					df.tune_new = band_center_freq[idx].freq;
+					df.tune_new = cw ? band_start_freq_cw[idx].freq : band_center_freq[idx].freq;
 					UiDriver_FrequencyUpdateLOandDisplay(true);
 					break;
 				}
@@ -6864,6 +6919,10 @@ static void UiAction_ToggleMenuMode()
 			UiDriver_DrawFButtonLabel(2,"PREV",Yellow);
 			UiDriver_DrawFButtonLabel(3,"NEXT",Yellow);
 			UiDriver_DrawFButtonLabel(4,"DEFLT",Yellow);
+#ifdef UI_BRD_OVI40
+			// the supply voltage box doubles as label of the 6th button, which folds / unfolds the menu groups
+			UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,"(UN)FOLD",Yellow,Black,0);
+#endif
 			//
 			//
 			// Grey out adjustments and put encoders in known states
@@ -6882,6 +6941,10 @@ static void UiAction_ToggleMenuMode()
 			filter_path_change = ts.encoder3state;
 			UiDriver_DisplayFilter();
 			UiSpectrum_Init();			// init spectrum scope
+#ifdef UI_BRD_OVI40
+			UiDriver_CreateVoltageDisplay();	// restore the voltage box (the label of the 6th button is overwritten)
+			UiDriver_DisplayVoltage();
+#endif
 
 			// Restore encoder displays to previous modes
 			UiDriver_RefreshEncoderDisplay();
@@ -7137,8 +7200,7 @@ static const keyaction_descr_t keyactions_normal[] =
 		{ BUTTON_BNDP_PRESSED,  UiAction_ChangeBandUpOrDown,				UiAction_BandPlusHold },
 		{ BUTTON_PWR_PRESSED, UiAction_ToggleTuningStep10kHz100Hz,			UiAction_PowerHold },
 #ifdef UI_BRD_OVI40
-		{ BUTTON_F6_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
-		{ BUTTON_L1_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
+		// the physical 6th button of the OVI40 reports E4 (F6 / L1 are not connected)
 		{ BUTTON_E4_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
 #endif
 };
@@ -7149,8 +7211,6 @@ static const keyaction_descr_t keyactions_menu[] =
 		{ BUTTON_F3_PRESSED, 	UiAction_MenuRenderNextScreen, 		UiMenu_RenderLastScreen },
 		{ BUTTON_F4_PRESSED, 	UiAction_MenuSetDefaultValue,				KEYACTION_NOP },
 #ifdef UI_BRD_OVI40
-		{ BUTTON_F6_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
-		{ BUTTON_L1_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
 		{ BUTTON_E4_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
 #endif
 };
@@ -7605,7 +7665,7 @@ void UiDriver_TaskHandler_MainTasks()
 
 			if (UiDriver_TimerExpireAndRewind(SCTimer_VOLTAGE,now,8))
 			{
-				if (UiDriver_HandleVoltage())
+				if (UiDriver_HandleVoltage() && ts.menu_mode == false)	// in menu mode the box shows the label of the 6th button
 				{
 					UiDriver_DisplayVoltage();
 				}

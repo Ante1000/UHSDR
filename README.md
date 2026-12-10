@@ -17,11 +17,12 @@
 
 ## 4. Tuning / VFO
 - Dynamic VFO acceleration is now cutomisable (new menu item "Dynamic Tune accel", 1-10, default 2, stored in EEPROM).
-- 500 Hz and 5 kHz (and 9 kHz above MW) steps removed from the step selection; stored indexes of removed steps are remapped on config load (500 Hz -> 100 Hz, 5 kHz -> 1 kHz).
+- New menu option **5kHz and 500Hz VFO steps** (ON/OFF, default ON, in the CONFIG menu): ON offers the 500 Hz and 5 kHz tuning steps (9 kHz only up to MW as before); OFF skips them (stored indexes are remapped on config load: 500 Hz -> 100 Hz, 5 kHz -> 1 kHz) and offers the CW-only 20 Hz step instead of 500 Hz.
 - VFO encoder / PWR button: short press selects 100 Hz when the step is anything else, and 10 kHz when it already is 100 Hz (long press still power-off hold).
-- New **20 Hz tuning step**, offered in CW mode only (it reuses the slot of the removed 500 Hz step and is not stored in the EEPROM).
+- The **20 Hz tuning step** (CW mode only, only while the option above is OFF) reuses the slot of the 500 Hz step and is not stored in the EEPROM.
+- **Dyn.Tune Accel.** is split: *Dyn.Tune Accel.(CW)* (default x1) is used in CW mode, *Dyn.Tune Accel.(other)* (default x2) in all other modes. x1 only disables this extra factor; the dynamic tuning itself (blue step box, "Dynamic Tune" menu item) is independent of it.
+- OVI40 6th button (reports as E4; the unused F6/L1 mappings were removed): outside the menu it sets the 100 Hz step and the default frequency of the band - **CW: start of the CW part (1.81, 3.5, 5.3515, 7.0, 10.1, 14.0, 18.068, 21.0, 24.89, 28.0, 50.0 MHz)**, other modes: band centre as before; in the menu it folds/unfolds the menu group and the supply voltage box shows the label "(UN)FOLD" instead of the voltage.
 - The step size is shown as "100 Hz", "10 kHz" (and "100kHz" without space, because there is no room).
-- The OVI40 buttons F6, L1 and E4 (the physical 6th button; the button test screen shows it as "E4") set the step to 100 Hz and jump to the band centre frequency (table of default frequencies for 160 m ... 6 m, not active in transverter mode). In the menu they fold/unfold the settings group under the cursor.
 - Fixed the logical button label table in `uhsdr_keypad.c` so that it has the same order as the `BUTTON_*` enum (the input test screen displayed wrong names for F6/E1-E4).
 
 ## 5. DSP button (G2)

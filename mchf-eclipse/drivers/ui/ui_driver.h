@@ -51,7 +51,7 @@ enum
     T_STEP_1HZ_IDX = 0,
     T_STEP_10HZ_IDX,
     T_STEP_100HZ_IDX,
-    T_STEP_20HZ_IDX,      // was 500 Hz, see T_STEP_20HZ
+    T_STEP_20HZ_IDX,      // slot of the 500 Hz step (option "5kHz and 500Hz VFO steps" ON) or of the CW-only 20 Hz step (OFF), see UiDriver_UpdateTuningStepSlot
     T_STEP_1KHZ_IDX,
     T_STEP_5KHZ_IDX,
     T_STEP_9KHZ_IDX,
@@ -299,6 +299,7 @@ extern PowerMeter				pwmt;
 
 // ------------------------------------------------
 
-extern const ulong tune_steps[T_STEP_MAX_STEPS];
+extern ulong tune_steps[T_STEP_MAX_STEPS];
+void UiDriver_UpdateTuningStepSlot(void);
 
 #endif

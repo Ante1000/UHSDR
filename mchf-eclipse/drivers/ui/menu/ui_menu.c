@@ -2508,13 +2508,30 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
             UiDriver_DisplayFreqStepSize();
         }
         break;
-    case MENU_DYNAMICTUNE_ACCEL:  // extra acceleration of dynamic tune
+    case MENU_DYNAMICTUNE_ACCEL:  // extra acceleration of dynamic tune (all modes except CW)
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dyn_tune_accel,
                                               DYN_TUNE_ACCEL_MIN,
                                               DYN_TUNE_ACCEL_MAX,
                                               DYN_TUNE_ACCEL_DEFAULT,
                                               1);
         snprintf(options,32, "  x%u", ts.dyn_tune_accel);
+        break;
+    case MENU_DYNAMICTUNE_ACCEL_CW:  // extra acceleration of dynamic tune in CW mode
+        var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dyn_tune_accel_cw,
+                                              DYN_TUNE_ACCEL_MIN,
+                                              DYN_TUNE_ACCEL_MAX,
+                                              DYN_TUNE_ACCEL_CW_DEFAULT,
+                                              1);
+        snprintf(options,32, "  x%u", ts.dyn_tune_accel_cw);
+        break;
+    case MENU_VFO_STEPS_500_5K:  // offer the 500 Hz and 5 kHz VFO steps
+        temp_var_bool = ts.vfo_steps_500_5k;
+        var_change = UiDriverMenuItemChangeEnableOnOffBool(var, mode, &temp_var_bool, 1, options, &clr);
+        ts.vfo_steps_500_5k = temp_var_bool;
+        if (var_change)
+        {
+            UiDriver_UpdateTuningStepSlot();
+        }
         break;
     case MENU_LCD_BRIGHTNESS:  // LCD backlight brightness, shown as 1 (dimmest) ... 6 (brightest)
     {
