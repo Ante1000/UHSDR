@@ -50,7 +50,7 @@ EXPERIMENTAL carrier frequency measurement for the frequency calibration of the 
 - No changes to the TX path.
 - Flashing does not touch the existing EEPROM settings/calibration.
 <br>
-Latest version of the firmware can be downloaded here: [Releases](https://github.com/Ante1000/UHSDR/releases/latest)
+Latest version of the firmware can be downloaded here:<br> [Releases] (https://github.com/Ante1000/UHSDR/releases/latest)
 <br>
 <div align="center"><h1><b>The UHSDR Project</b></h1></div>
 
