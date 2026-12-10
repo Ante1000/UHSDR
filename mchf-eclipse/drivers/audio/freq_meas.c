@@ -33,6 +33,7 @@
 #define FM_RMS_WEAK         1.0                                 // rad, residual of the phase fit: above this the result is marked as unsure
 #define FM_RMS_NOTONE       1.6                                 // rad, above this there is no usable tone (noise gives ~1.8)
 #define FM_PROMPT           "Set 4.995, 9.995 or 14.995 MHz"
+#define FM_RESTART_PAUSE    20                                  // 200 ms in 10 ms ticks: pause with empty text line before a new measurement
 #define FM_MSG_TIME         300                                 // 3 s in 10 ms ticks
 #define FM_RESULT_HOLD_TIME 6000                                // the last result stays on the screen for 60 s after the end
 
@@ -40,6 +41,7 @@ typedef struct
 {
     volatile bool run;              // measurement requested
     volatile bool reset;            // restart the window (set by the UI)
+    volatile bool hold;             // ignore the audio (set by the UI during the pause before a new measurement)
     volatile uint32_t result_seq;   // increased when a new result is available
     volatile double tone_hz;        // result: measured tone
     volatile double rms;            // result: residual of the phase fit in rad
@@ -66,6 +68,8 @@ static bool ui_active = false;
 static bool result_shown = false;
 static char base_text[64];            // text of the line without the progress indication
 static int16_t progress_shown = -1;
+static bool restart_pending = false;
+static uint32_t restart_time = 0;
 static uint32_t ui_seq = 0;
 static uint32_t dial_start;
 static uint8_t mode_start, band_start, vfo_start, filter_start;
@@ -216,7 +220,7 @@ void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
         FreqMeas_RestartWindow();
     }
 
-    for (int i = 0; i < blockSize; i++)
+    for (int i = 0; fm.hold == false && i < blockSize; i++)
     {
         // mix down: x * exp(-j*w*t)
         acc_i += src[i] * osc_re;
@@ -299,6 +303,8 @@ static void FreqMeas_Stop(const char* msg)
         UiDriver_EndFreqMeasurement(ts.dmod_mode != DEMOD_USB || ts.filter_path == filter_start);
     }
     fm.run = false;
+    fm.hold = false;
+    restart_pending = false;
     ui_active = false;
     if (result_shown)
     {
@@ -321,6 +327,22 @@ static void FreqMeas_Stop(const char* msg)
     result_shown = false;
 }
 
+/**
+ * @brief (re)initialization of the measurement: clear the text line, pause for 200 ms, then the text is written and a new measurement is started
+ */
+static void FreqMeas_BeginRestart()
+{
+    UiDriver_TextMsgClear();
+    fm.hold = true;
+    fm.reset = true;
+    restart_pending = true;
+    restart_time = ts.sysclock + FM_RESTART_PAUSE;
+    result_shown = false;
+    progress_shown = -1;
+    snprintf(base_text, sizeof(base_text), "%s", FM_PROMPT);
+    fm.progress = 0;
+}
+
 static void FreqMeas_Start()
 {
     // USB, DSP / NR / notch / NB off and RIT 0, so that dial + tone is the carrier frequency
@@ -332,9 +354,7 @@ static void FreqMeas_Start()
     ui_active = true;
     msg_shown = false;
     result_shown = false;
-    snprintf(base_text, sizeof(base_text), "%s", FM_PROMPT);
-    fm.progress = 0;
-    FreqMeas_ShowProgress();
+    FreqMeas_BeginRestart();
 }
 
 void FreqMeas_Toggle()
@@ -429,10 +449,20 @@ void FreqMeas_UiHandler()
         }
         else if (dial_now != dial_start)
         {
-            // tuning does not end the measurement, but the window has to be restarted
+            // tuning does not end the measurement, but it is initialized again
             dial_start = dial_now;
-            fm.reset = true;
-            ui_seq = fm.result_seq;
+            FreqMeas_BeginRestart();
+        }
+        else if (restart_pending)
+        {
+            if ((int32_t)(ts.sysclock - restart_time) >= 0)
+            {
+                restart_pending = false;
+                ui_seq = fm.result_seq;
+                fm.reset = true;
+                fm.hold = false;
+                FreqMeas_ShowProgress();
+            }
         }
         else if (fm.result_seq != ui_seq)
         {
