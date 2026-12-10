@@ -348,7 +348,7 @@ static void CW_Decode_exe(void)
         }
         else
         {
-            cw_auto_peak += (cw_auto_level - cw_auto_peak) / (1.0 * seconds_to_samples);   // 1 s: follows a weaker new signal within 1-2 s (3 s needed ~3 s in the simulation)
+            cw_auto_peak += (cw_auto_level - cw_auto_peak) / (0.6 * seconds_to_samples);   // 0.6 s: follows a weaker new signal faster; the noise based floor (5x noise) still prevents E/T noise decoding
         }
 
         float32_t auto_thresh = CW_AUTO_NOISE_FACTOR * cw_auto_noise;

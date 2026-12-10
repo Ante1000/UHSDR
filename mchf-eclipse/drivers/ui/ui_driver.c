@@ -1822,7 +1822,7 @@ static void UiDriver_CreateFunctionButtons(bool full_repaint)
 
 #ifdef UI_BRD_OVI40
     // "D" right of the F5 box: reminder of the 6th button (default step and frequency)
-    UiLcdHy28_PrintText(ts.Layout->BOTTOM_BAR.x + 5*(ts.Layout->BOTTOM_BAR.w+2) + 6, ts.Layout->BOTTOM_BAR.y, "D", White, Black, 0);
+    UiLcdHy28_PrintText(ts.Layout->BOTTOM_BAR.x + 5*(ts.Layout->BOTTOM_BAR.w+2) + 14, ts.Layout->BOTTOM_BAR.y, "D", White, Black, 0);
 #endif
 }
 
@@ -6941,6 +6941,9 @@ static void UiAction_ToggleMenuMode()
 			UiDriver_DrawFButtonLabel(3,"NEXT",Yellow);
 			UiDriver_DrawFButtonLabel(4,"DEFLT",Yellow);
 #ifdef UI_BRD_OVI40
+            // erase the leftovers of the voltage display ("V", digits) and of the "D" label, which are not redrawn in menu mode
+            UiLcdHy28_DrawFullRect(ts.Layout->PWR_IND.x - 16, ts.Layout->PWR_IND.y, 16, ts.Layout->LEFTBOXES_IND.w + 16, Black);
+            UiLcdHy28_DrawFullRect(ts.Layout->BOTTOM_BAR.x + 5*(ts.Layout->BOTTOM_BAR.w+2) + 14, ts.Layout->BOTTOM_BAR.y, 16, 8, Black);
             // the supply voltage box doubles as label of the 6th button, which folds / unfolds the menu groups
             UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x - 16,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,"UN/FOLD",Yellow,Black,0);   // 2 characters to the left, otherwise the last character is cut off
 #endif
@@ -7634,6 +7637,7 @@ void UiDriver_TaskHandler_MainTasks()
 		    ts.twinpeaks_tested = TWINPEAKS_WAIT;
 		}
         UiDriver_HandleUSB_Keyboard();
+        UiDriver_TextMsgDisplay();    // show decoded characters without waiting for the slow display state machine
 	}
 
 	UiSpectrum_Redraw();

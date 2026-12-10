@@ -21,7 +21,7 @@
 - VFO encoder / PWR button: short press selects 100 Hz when the step is anything else, and 10 kHz when it already is 100 Hz (long press still power-off hold).
 - The **20 Hz tuning step** (CW mode only, only while the option above is OFF) reuses the slot of the 500 Hz step and is not stored in the EEPROM.
 - **Dyn.Tune Accel.** is split: *Dyn.Tune Accel.(CW)* (default x1) is used in CW mode, *Dyn.Tune Accel.(other)* (default x2) in all other modes. x1 only disables this extra factor; the dynamic tuning itself (blue step box, "Dynamic Tune" menu item) is independent of it.
-- OVI40 6th button (reports as E4; the unused F6/L1 mappings were removed): outside the menu it sets the 100 Hz step and the default frequency of the band - **CW: start of the CW part (1.81, 3.5, 5.3515, 7.0, 10.1, 14.0, 18.068, 21.0, 24.89, 28.0, 50.0 MHz)**, other modes: band centre as before; in the menu it folds/unfolds the menu group and the supply voltage box shows the label "UN/FOLD" instead of the voltage. A "D" right of the F5 box reminds of this button. In the "CW RX" display offset modes the CW start frequencies are corrected by the sidetone, so the displayed frequency is the table value.
+- OVI40 6th button (reports as E4; the unused F6/L1 mappings were removed): outside the menu it sets the 100 Hz step and the default frequency of the band - **CW: start of the CW part (1.81, 3.5, 5.3515, 7.0, 10.1, 14.0, 18.068, 21.0, 24.89, 28.0, 50.0 MHz)**, other modes: band centre as before; in the menu it folds/unfolds the menu group and the supply voltage box shows the label "UN/FOLD" instead of the voltage. A "D" right of the F5 box (one character cell further right than before) reminds of this button; on menu entry the "D" and the voltage remnants are erased. In the "CW RX" display offset modes the CW start frequencies are corrected by the sidetone, so the displayed frequency is the table value.
 - The red LED of the CW decoder is switched off when the decoder is not active any more (e.g. band change to a non-CW mode).
 - The step size is shown as "100 Hz", "10 kHz" (and "100kHz" without space, because there is no room).
 - Fixed the logical button label table in `uhsdr_keypad.c` so that it has the same order as the `BUTTON_*` enum (the input test screen displayed wrong names for F6/E1-E4).
@@ -110,3 +110,5 @@ DD4WH, Frank<br/>
 DL2FW, Michael<br/>
 SP9BSL, Slawek<br/>
 and the complete UHSDR community
+
+- CW decoder: Auto threshold follows a weaker new signal faster (peak decay 0.6 s, floor of 5x noise kept); decoded text line is refreshed every 10 ms instead of waiting for the slow display cycle.
