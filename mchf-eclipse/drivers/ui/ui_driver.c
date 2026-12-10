@@ -6284,7 +6284,10 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 	UiDriver_DisplayEncoderTwoMode();         // DSP control is mapped to column 2
 }
 
+#define FREQ_MEAS_FILTER_SLOT 4
 static uint16_t freq_meas_saved_filter = 0;
+static uint16_t freq_meas_saved_filter_slot = 0;
+static uint8_t freq_meas_saved_magnify = 0;
 static bool freq_meas_filter_saved = false;
 
 /**
@@ -6304,16 +6307,27 @@ void UiDriver_PrepareFreqMeasurement()
         UiDriver_FrequencyUpdateLOandDisplay(false);
     }
 
-    // the 4th filter in the list of the SSB filters is the narrowest one, it is used during the measurement
-    // (the filter selected before is restored at the end)
+    // spectrum magnification x8, so that the range of the measurement is well visible
+    freq_meas_saved_magnify = sd.magnify;
+    sd.magnify = 3;
+    UiDriver_SpectrumChangeLayoutParameters();
+
+    // the 4th filter of the SSB filter list is set to 500Hz/950Hz (like in the menu) and selected during the measurement
+    // (the settings of the filter are restored at the end)
     const uint16_t filter_mode = AudioFilter_GetFilterModeFromDemodMode(DEMOD_USB);
     freq_meas_saved_filter = ts.filter_path_mem[filter_mode][0];
+    freq_meas_saved_filter_slot = ts.filter_path_mem[filter_mode][FREQ_MEAS_FILTER_SLOT];
     freq_meas_filter_saved = true;
-    if (ts.filter_path_mem[filter_mode][4] != 0)
+    for (uint16_t idx = 1; idx < AUDIO_FILTER_PATH_NUM; idx++)
     {
-        ts.filter_path_mem[filter_mode][0] = ts.filter_path_mem[filter_mode][4];
-        AudioDriver_SetProcessingChain(DEMOD_USB, false);
-        UiDriver_UpdateDisplayAfterParamChange();
+        if (FilterPathInfo[idx].id == AUDIO_500HZ && FilterPathInfo[idx].offset == 950 && (FilterPathInfo[idx].mode & (1 << filter_mode)) != 0)
+        {
+            ts.filter_path_mem[filter_mode][FREQ_MEAS_FILTER_SLOT] = idx;
+            ts.filter_path_mem[filter_mode][0] = idx;
+            AudioDriver_SetProcessingChain(DEMOD_USB, false);
+            UiDriver_UpdateDisplayAfterParamChange();
+            break;
+        }
     }
 
     UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
@@ -6325,20 +6339,27 @@ void UiDriver_PrepareFreqMeasurement()
 }
 
 /**
- * @brief ends the carrier frequency measurement: restores the filter selection of USB
+ * @brief ends the carrier frequency measurement: restores the filter settings of USB and the spectrum magnification
+ * @param restore_filter_selection false if the user has changed the filter selection meanwhile
  */
-void UiDriver_EndFreqMeasurement()
+void UiDriver_EndFreqMeasurement(bool restore_filter_selection)
 {
     if (freq_meas_filter_saved)
     {
         const uint16_t filter_mode = AudioFilter_GetFilterModeFromDemodMode(DEMOD_USB);
         freq_meas_filter_saved = false;
-        ts.filter_path_mem[filter_mode][0] = freq_meas_saved_filter;
-        if (ts.dmod_mode == DEMOD_USB)
+        ts.filter_path_mem[filter_mode][FREQ_MEAS_FILTER_SLOT] = freq_meas_saved_filter_slot;
+        if (restore_filter_selection)
         {
-            AudioDriver_SetProcessingChain(DEMOD_USB, false);
-            UiDriver_UpdateDisplayAfterParamChange();
+            ts.filter_path_mem[filter_mode][0] = freq_meas_saved_filter;
+            if (ts.dmod_mode == DEMOD_USB)
+            {
+                AudioDriver_SetProcessingChain(DEMOD_USB, false);
+                UiDriver_UpdateDisplayAfterParamChange();
+            }
         }
+        sd.magnify = freq_meas_saved_magnify;
+        UiDriver_SpectrumChangeLayoutParameters();
     }
 }
 

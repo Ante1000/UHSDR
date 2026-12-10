@@ -265,7 +265,6 @@ static bool FreqMeas_SettingsUnchanged()
     return ts.txrx_mode == TRX_MODE_RX
             && ts.menu_mode == false
             && ts.dmod_mode == DEMOD_USB
-            && RadioManagement_GetRXDialFrequency() == dial_start
             && ts.dmod_mode == mode_start
             && ts.band->band_mode == band_start
             && get_active_vfo() == vfo_start
@@ -276,10 +275,10 @@ static bool FreqMeas_SettingsUnchanged()
 
 static void FreqMeas_Stop(const char* msg)
 {
-    if (fm.run && (ts.dmod_mode != DEMOD_USB || ts.filter_path == filter_start))
+    if (fm.run)
     {
-        // restore the filter, unless the user has just selected another one
-        UiDriver_EndFreqMeasurement();
+        // restore the settings changed at the start; the filter selection only if the user has not just selected another one
+        UiDriver_EndFreqMeasurement(ts.dmod_mode != DEMOD_USB || ts.filter_path == filter_start);
     }
     fm.run = false;
     ui_active = false;
@@ -417,6 +416,13 @@ void FreqMeas_UiHandler()
         {
             // band, VFO, mode, DSP, RIT, frequency changed or TX / menu: leave the measurement
             FreqMeas_Stop(ts.menu_mode ? NULL : "Freq. measurement stopped");
+        }
+        else if (dial_now != dial_start)
+        {
+            // tuning does not end the measurement, but the window has to be restarted
+            dial_start = dial_now;
+            fm.reset = true;
+            ui_seq = fm.result_seq;
         }
         else if (fm.result_seq != ui_seq)
         {
