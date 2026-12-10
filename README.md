@@ -43,6 +43,9 @@
 - S-meter bar and ALC/power bars are now 2 pixels wider (taller).
 - The "settings saved" message is shown for 1.5 s instead of 3 s.
 
+## 10. Frequency calibration with RWM time signal
+EXPERIMENTAL carrier frequency measurement for the frequency calibration of the radio was implemented. To start the measuring precess push long the F6 button: the radio is set automatically to USB, DSP / NR / notch / NB off, RIT 0 and the 4th filter of the SSB filter list is set to 500Hz/950Hz and selected. The grey shade in the spectrum shows the range of the measurement (audio tone 800 ... 1200 Hz). The measuring needs the reception of the RWM time signal (4.995, 9.995 or 14.995 MHz set on the radio dial to get a 1kHz tone). The signal proper for the calibration is in 0 to 8 minutes and 30 to 38 minutes of every hour. Signal mus be stron g and clear in reception, otherwise the program will fail to measure the frequency. Any change of band, VFO, mode, filter, DSP or RIT, TX or entering the menu ends the measurement.
+
 ## Notes
 - No changes to the TX path.
 - Flashing does not touch the existing EEPROM settings/calibration.
@@ -105,7 +108,3 @@ DD4WH, Frank<br/>
 DL2FW, Michael<br/>
 SP9BSL, Slawek<br/>
 and the complete UHSDR community
-
-- CW decoder: Auto threshold follows a weaker new signal faster (peak decay 0.6 s, floor of 5x noise kept); decoded text line is refreshed every 10 ms instead of waiting for the slow display cycle.
-- CW decoder: re-initialization of the timing needs only 24 signal states (was 98, which delayed whole lines by 5-10 s); an unrecognized character no longer discards the timing: it is skipped and the timing is initialized again only after 2 unrecognized characters in a row.
-- EXPERIMENTAL carrier frequency measurement (OVI40 6th button, long press, outside the menu, in RX): the radio is set automatically to USB, DSP / NR / notch / NB off, RIT 0, the spectrum magnification is set to x8 and the 4th filter of the SSB filter list is set to 500Hz/950Hz and selected; the filter settings and the magnification are restored at the end (tuning does not end the measurement, it only restarts the 10 s window). The grey shade in the spectrum shows the range of the measurement (audio tone 800 ... 1200 Hz) instead of the filter bandwidth. The text line (where the CW decoder text appears) shows "Set 4.995, 9.995 or 14.995 MHz Measuring (nn%)" - tune the dial to that frequency (1 kHz below a steady carrier, e.g. RWM 4996 / 9996 / 14996 kHz, so that the tone is 1 kHz). Every 10 s (2 s coarse search of the tone, 8 s fine measurement; the progress of the window is shown as "Measuring (nn%)") the carrier frequency (dial + audio tone) is shown, followed by its difference to 4996/9996/14996 kHz in Hz and ppm ("?" = weak/unsure signal); "Out of range or bad signal!" if no steady tone within 800 ... 1200 Hz is found. The last result stays on the screen for 60 s after the end of the measurement. Long press again stops it. At the start and whenever the dial frequency is changed the measurement is initialized again: the text line is cleared, after a pause of 200 ms the text is written again and a new measurement starts. Any change of band, VFO, mode, filter, DSP or RIT, TX or entering the menu ends the measurement.
