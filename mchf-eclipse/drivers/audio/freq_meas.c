@@ -3,8 +3,8 @@
  *
  * Experimental: measurement of the frequency of a steady carrier from the audio tone it produces in USB / LSB.
  *
- * Principle: the demodulated audio is mixed with a 1000 Hz oscillator, integrated in blocks of 5 ms
- * (complex baseband, bandwidth 200 Hz). The phase of the blocks is unwrapped and a straight line is fitted
+ * Principle: the demodulated audio is mixed with a 1000 Hz oscillator, integrated in blocks of 1.5 ms
+ * (complex baseband, bandwidth 667 Hz). The phase of the blocks is unwrapped and a straight line is fitted
  * over a window of 20 s. The slope of the line is the offset of the tone from 1000 Hz (resolution in the mHz range
  * for a good signal). The measured carrier frequency is dial frequency (including RIT) +/- tone.
  * The audio sample rate is derived from the audio codec clock, whose error (some 10 ppm) is negligible for a tone of 1 kHz.
@@ -16,17 +16,19 @@
 #include "radio_management.h"
 #include "ui_driver.h"
 #include "audio_driver.h"
+#include "ui_lcd_layouts.h"
 #include "freq_meas.h"
 
 #define FM_SAMPLERATE       12000
 #define FM_TONE_HZ          1000
-#define FM_BLOCK_SAMPLES    60                                  // 5 ms: unambiguous phase for tones within 1000 +/- 100 Hz
-#define FM_BLOCKS_PER_WINDOW 4000                               // 20 s
-#define FM_LOCK_BLOCKS      100                                 // 0.5 s used for the coarse frequency estimate
+#define FM_BLOCK_SAMPLES    18                                  // 1.5 ms: unambiguous phase for tones within 1000 +/- 300 Hz
+#define FM_BLOCKS_PER_WINDOW 13334                              // 20 s
+#define FM_LOCK_BLOCKS      333                                 // 0.5 s used for the coarse frequency estimate
 #define FM_BLOCK_SECONDS    ((float)FM_BLOCK_SAMPLES / FM_SAMPLERATE)
 #define FM_RMS_WEAK         1.0                                 // rad, residual of the phase fit: above this the result is marked as unsure
 #define FM_RMS_NOTONE       1.6                                 // rad, above this there is no usable tone (noise gives ~1.8)
 #define FM_PROMPT           "Set 4.995, 9.995 or 14.995 MHz"
+#define FM_MEASURING        " Measuring..."
 #define FM_MSG_TIME         300                                 // 3 s in 10 ms ticks
 
 typedef struct
@@ -138,7 +140,7 @@ void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
             {
                 // unwrap relative to the predicted phase advance; the prediction is refined with the data collected so far
                 const int32_t tracked = blk_count - FM_LOCK_BLOCKS;
-                if (tracked >= 50)
+                if (tracked >= 150)
                 {
                     slope_est = phase_unwrapped / (double)(tracked - 1);
                 }
@@ -255,7 +257,7 @@ static void FreqMeas_Start()
     fm.run = true;
     ui_active = true;
     msg_shown = false;
-    FreqMeas_PutText(FM_PROMPT);
+    FreqMeas_PutText(FM_PROMPT FM_MEASURING);
 }
 
 void FreqMeas_Toggle()
@@ -314,7 +316,7 @@ static void FreqMeas_ShowResult(const uint32_t dial_now)
             // ppm with two decimals: diff_Hz / nominal_MHz
             const int32_t ppm_c = (int32_t)(((int64_t)best_diff_dhz * 10000000) / best_nom);   // 0.01 ppm units
             const int32_t ap = ppm_c < 0 ? -ppm_c : ppm_c;
-            snprintf(txt, sizeof(txt), "F=%lu.%04lu kHz d=%c%ld.%ldHz %c%ld.%02ldppm%s",
+            snprintf(txt, sizeof(txt), "F=%lu.%04lu d=%c%ld.%ldHz %c%ld.%02ldppm%s",
                     (unsigned long)khz, (unsigned long)frac,
                     best_diff_dhz < 0 ? '-' : '+', (long)(ad / 10), (long)(ad % 10),
                     ppm_c < 0 ? '-' : '+', (long)(ap / 100), (long)(ap % 100),
@@ -325,6 +327,11 @@ static void FreqMeas_ShowResult(const uint32_t dial_now)
             snprintf(txt, sizeof(txt), "F=%lu.%04lu kHz (not near 4996/9996/14996)%s",
                     (unsigned long)khz, (unsigned long)frac, fm.rms > FM_RMS_WEAK ? " ?" : "");
         }
+    }
+    // the next window is already running
+    if (strlen(txt) + strlen(FM_MEASURING) <= ts.Layout->TextMsg_buffer_max)
+    {
+        strncat(txt, FM_MEASURING, sizeof(txt) - strlen(txt) - 1);
     }
     FreqMeas_PutText(txt);
 }
