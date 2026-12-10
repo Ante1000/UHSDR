@@ -59,6 +59,7 @@
 
 #include "rtty.h"
 #include "cw_decoder.h"
+#include "freq_meas.h"
 #include "psk.h"
 
 #include "audio_convolution.h"
@@ -7226,7 +7227,7 @@ static const keyaction_descr_t keyactions_normal[] =
         { BUTTON_PWR_PRESSED, UiAction_ToggleTuningStep10kHz100Hz,			UiAction_PowerHold },
 #ifdef UI_BRD_OVI40
         // the physical 6th button of the OVI40 reports E4 (F6 / L1 are not connected)
-        { BUTTON_E4_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
+        { BUTTON_E4_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	FreqMeas_Toggle },   // long press: experimental carrier frequency measurement
 #endif
 };
 
@@ -7653,6 +7654,7 @@ void UiDriver_TaskHandler_MainTasks()
 		{
 		case STATE_S_METER:
             CwDecode_LedCheck();	// red LED of the CW decoder must not stay on after leaving CW
+            FreqMeas_UiHandler();	// experimental carrier frequency measurement (long press of the 6th button)
             // leave an encoder two function that has nothing to adjust any more
             // (automatic AGC threshold switched on in the menu, NR switched off, ...)
             if (ts.menu_mode == false && UiDriver_IsApplicableEncoderTwoMode(ts.enc_two_mode) == false)

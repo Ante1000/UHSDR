@@ -12,6 +12,7 @@
 
 #include "audio_convolution.h"
 #include "audio_driver.h"
+#include "freq_meas.h"
 #include "arm_const_structs.h"
 #include "filters.h"
 
@@ -855,6 +856,12 @@ void AudioDriver_RxProcessorConvolution(AudioSample_t * const src, AudioSample_t
 // switch to use TUNE HELPER in AM/SAM
                 {
                 	CwDecode_RxProcessor(adb.a_buffer[0], blockSizeDecim);
+                }
+
+                if (blockSizeDecim == 8 && FreqMeas_IsActive())
+                {
+                    // experimental carrier frequency measurement (USB / LSB), see freq_meas.c
+                    FreqMeas_RxProcessor(adb.a_buffer[0], blockSizeDecim);
                 }
 
                 // resample back to original sample rate while doing low-pass filtering to minimize audible aliasing effects

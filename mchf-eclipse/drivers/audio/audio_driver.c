@@ -28,6 +28,7 @@
 #include "softdds.h"
 
 #include "audio_driver.h"
+#include "freq_meas.h"
 #include "audio_nr.h"
 #include "audio_agc.h"
 #include "audio_management.h"
@@ -2699,6 +2700,12 @@ static void RxProcessor_DemodAudioPostprocessing(float32_t (*a_buffer)[AUDIO_BLO
             // switch to use TUNE HELPER in AM/SAM
         {
             CwDecode_RxProcessor(a_buffer[0], blockSizeDecim);
+        }
+
+        if (FreqMeas_IsActive())
+        {
+            // experimental carrier frequency measurement (USB / LSB), see freq_meas.c
+            FreqMeas_RxProcessor(a_buffer[0], blockSizeDecim);
         }
     }
 

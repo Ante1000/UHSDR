@@ -90,6 +90,10 @@ static bool cw_led_driven = false;   // true while the red LED shows the state o
 static bool cw_auto_active = false;
 static float32_t cw_auto_level = 0.0, cw_auto_noise = 0.0, cw_auto_peak = 0.0;
 
+// number of signal states (marks and spaces) needed to (re)initialize the timing; was 98, which delayed the output by 5-10 s
+#define CW_INIT_STATES            24
+#define CW_INIT_STABLE_STATES     12   // from this number of states the timing averages are smoothed (was 32 of 98)
+#define CW_DECODE_FAIL_REINIT     2    // unrecognized characters in a row before the timing is initialized again
 #define CW_TIMEOUT			3  // Time, in seconds, to trigger display of last Character received
 #define ONE_SECOND			(12000 / cw_decoder_config.blocksize) // sample rate / decimation rate / block size
 
@@ -521,7 +525,7 @@ static void InitializationFunc(void)
 	// Determine number of states waiting to be processed
 	processed = ring_distanceFromTo(startpos,progress);
 
-	if (processed >= 98)
+	if (processed >= CW_INIT_STATES)
 	{
 		b.initialized = TRUE;                  // Indicate we're done and return
 		initializing = FALSE;          // Allow for correct setup of progress if
@@ -534,7 +538,7 @@ static void InitializationFunc(void)
 
 		if (sig[progress].state)                               // Is it a pulse?
 		{
-			if (processed > 32)                  // More than 32, getting stable
+			if (processed > CW_INIT_STABLE_STATES)                  // enough states, getting stable
 			{
 				if (t > cw_times.pulse_avg)
 				{
@@ -560,7 +564,7 @@ static void InitializationFunc(void)
 		}
 		else          // Not a pulse - determine character_word space avg
 		{
-			if (processed > 32)
+			if (processed > CW_INIT_STABLE_STATES)
 			{
 				if (t > cw_times.pulse_avg)                              // Symbol space?
 				{
@@ -1128,6 +1132,8 @@ bool ErrorCorrectionFunc(void)
 //------------------------------------------------------------------
 void CW_Decode(void)
 {
+	static uint8_t decode_fail_count = 0;      // unrecognized characters in a row
+
 	//-----------------------------------
 	// Initialize pulse_avg, dot_avg, cw_times.dash_avg, cw_times.symspace_avg, cwspace_avg
 	if (b.initialized == FALSE)
@@ -1151,15 +1157,22 @@ void CW_Decode(void)
 
 			if (decoded < 0xfe)        // 0xfe = spike suppression, 0xff = error
 			{
+				decode_fail_count = 0;
 				PrintCharFunc(decoded);         // Print to LCD and Serial (USB)
 				WordSpaceFunc(decoded); 		// Print Word Space to LCD and Serial when required
 			}
 			else if (decoded == 0xff)                // Attempt Error Correction
 			{
-				// If Error Correction function cannot resolve, then reinitialize speed
+				// If Error Correction function cannot resolve, skip the character and keep the timing.
+				// Only after several unrecognized characters in a row the speed is initialized again.
 				if (ErrorCorrectionFunc() == FALSE)
 				{
-					b.initialized = FALSE;
+					decode_fail_count++;
+					if (decode_fail_count >= CW_DECODE_FAIL_REINIT)
+					{
+						b.initialized = FALSE;
+						decode_fail_count = 0;
+					}
 				}
 			}
 		}
