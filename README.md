@@ -12,11 +12,11 @@
 - Encoder button 2: long press on the **NB** box (or any box except AGC) switches the noise blanker on/off, while the BAS/TRB boxes are shown it jumps to the NB box and switches the NB on; the NB box is orange while the noise blanker is on and grey while it is off.
 
 ## 3. Spectrum / waterfall
-- Fixed the Magnify freeze that sometimes occured: zoom filter was used with stale/NULL coefficients right after `sd.magnify` changed. Zoom processing now only runs when the filter matches the current magnify, filter state is reset on change.
+- Fixed the Magnify freeze that sometimes occurred: zoom filter was used with stale/NULL coefficients right after `sd.magnify` changed. Zoom processing now only runs when the filter matches the current magnify, filter state is reset on change.
 - `ui_spectrum.c`: clamp of `FFT_AVGData` robust against NaN (`!(x >= 1)`).
 
 ## 4. Tuning / VFO
-- **Dyn.Tune Accel.** Dynamic VFO acceleration multiplier is now cutomisable both for CW mode or other modes(new menu item "Dynamic Tune accel", 1-10, default 2).
+- **Dyn.Tune Accel.** Dynamic VFO acceleration multiplier is now customisable separately for CW mode and for the other modes (new menu items "Dyn.Tune Accel.(CW)", default x1, and "Dyn.Tune Accel.(other)", default x2).
 - New menu option **5kHz and 500Hz VFO steps** (ON/OFF, default ON, in the CONFIG menu): now the 5kHz and 500Hz VFO steps can be disabled. 
 - The **20 Hz tuning step** (CW mode only, only while the option above is OFF) reuses the slot of the 500 Hz step and is not stored in the EEPROM.
 - VFO encoder / PWR button: short press toggles 100 Hz / 10kHz step (long press still power-off hold).
@@ -44,13 +44,13 @@
 - The "settings saved" message is shown for 1.5 s instead of 3 s.
 
 ## 10. Frequency calibration with RWM time signal
-EXPERIMENTAL carrier frequency measurement for the frequency calibration of the radio was implemented. To start the measuring precess push long the F6 button: the radio is set automatically to USB, DSP / NR / notch / NB off, RIT 0 and the 4th filter of the SSB filter list is set to 500Hz/950Hz and selected. The grey shade in the spectrum shows the range of the measurement (audio tone 800 ... 1200 Hz). The measuring needs the reception of the RWM time signal (4.995, 9.995 or 14.995 MHz set on the radio dial to get a 1kHz tone). The signal proper for the calibration is in 0 to 8 minutes and 30 to 38 minutes of every hour. Signal mus be stron g and clear in reception, otherwise the program will fail to measure the frequency. Any change of band, VFO, mode, filter, DSP or RIT, TX or entering the menu ends the measurement.
+EXPERIMENTAL carrier frequency measurement for the frequency calibration of the radio was implemented. To start the measuring process push long the F6 button: the radio is set automatically to USB, DSP / NR / notch / NB off, RIT 0 and the 4th filter of the SSB filter list is set to 500Hz/950Hz and selected. The grey shade in the spectrum shows the range of the measurement (audio tone 800 ... 1200 Hz). The measuring needs the reception of the RWM time signal (4.995, 9.995 or 14.995 MHz set on the radio dial to get a 1kHz tone). The signal proper for the calibration is in 0 to 8 minutes and 30 to 38 minutes of every hour. Signal must be strong and clear in reception, otherwise the program will fail to measure the frequency. Any change of band, VFO, mode, filter, DSP or RIT, TX or entering the menu ends the measurement.
 
 ## Notes
 - No changes to the TX path.
 - Flashing does not touch the existing EEPROM settings/calibration.
 <br>
-Latest version of the firmware can be downloaded here: 
+Latest version of the firmware can be downloaded here: [Releases](https://github.com/Ante1000/UHSDR/releases/latest)
 <br>
 <div align="center"><h1><b>The UHSDR Project</b></h1></div>
 
