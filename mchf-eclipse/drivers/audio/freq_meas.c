@@ -1,12 +1,16 @@
 /*
  * freq_meas.c
  *
- * Experimental: measurement of the frequency of a steady carrier from the audio tone it produces in USB / LSB.
+ * Experimental: measurement of the frequency of a steady carrier from the audio tone it produces in USB.
  *
- * Principle: the demodulated audio is mixed with a 1000 Hz oscillator, integrated in blocks of 1.5 ms
- * (complex baseband, bandwidth 667 Hz). The phase of the blocks is unwrapped and a straight line is fitted
- * over a window of 20 s. The slope of the line is the offset of the tone from 1000 Hz (resolution in the mHz range
- * for a good signal). The measured carrier frequency is dial frequency (including RIT) +/- tone.
+ * Principle, two stages per window of 20 s:
+ *  1. coarse (2 s): the audio is mixed with a 1000 Hz oscillator and integrated in blocks of 2 ms (bandwidth 500 Hz).
+ *     The angle of the lag-1 autocorrelation of the block values is the frequency offset of the tone, unambiguous within
+ *     +/- 250 Hz. Only offsets within +/- 200 Hz (tone 800 ... 1200 Hz) are accepted.
+ *  2. fine (18 s): the oscillator is retuned to the coarse result, the blocks are 50 ms long (bandwidth 20 Hz).
+ *     The phase of the blocks is unwrapped and a straight line is fitted. Its slope is the remaining offset
+ *     (resolution in the mHz range for a good signal).
+ * The measured carrier frequency is the dial frequency plus the tone.
  * The audio sample rate is derived from the audio codec clock, whose error (some 10 ppm) is negligible for a tone of 1 kHz.
  */
 
@@ -21,15 +25,17 @@
 
 #define FM_SAMPLERATE       12000
 #define FM_TONE_HZ          1000
-#define FM_BLOCK_SAMPLES    18                                  // 1.5 ms: unambiguous phase for tones within 1000 +/- 300 Hz
-#define FM_BLOCKS_PER_WINDOW 13334                              // 20 s
-#define FM_LOCK_BLOCKS      333                                 // 0.5 s used for the coarse frequency estimate
-#define FM_BLOCK_SECONDS    ((float)FM_BLOCK_SAMPLES / FM_SAMPLERATE)
+#define FM_RANGE_HZ         200                                 // accepted tone: 1000 +/- 200 Hz
+#define FM_COARSE_SAMPLES   24                                  // 2 ms: unambiguous phase for offsets within +/- 250 Hz
+#define FM_COARSE_BLOCKS    1000                                // 2 s
+#define FM_FINE_SAMPLES     600                                 // 50 ms
+#define FM_FINE_BLOCKS      360                                 // 18 s
 #define FM_RMS_WEAK         1.0                                 // rad, residual of the phase fit: above this the result is marked as unsure
 #define FM_RMS_NOTONE       1.6                                 // rad, above this there is no usable tone (noise gives ~1.8)
 #define FM_PROMPT           "Set 4.995, 9.995 or 14.995 MHz"
 #define FM_MEASURING        " Measuring..."
 #define FM_MSG_TIME         300                                 // 3 s in 10 ms ticks
+#define FM_RESULT_HOLD_TIME 6000                                // the last result stays on the screen for 60 s after the end
 
 typedef struct
 {
@@ -46,7 +52,8 @@ static fm_shared_t fm;
 // audio side state
 static float osc_re = 1.0, osc_im = 0.0;      // mixer oscillator
 static float osc_c, osc_s;                    // rotation per sample
-static bool osc_init = false;
+static double osc_freq = FM_TONE_HZ;          // frequency of the oscillator in Hz
+static bool fine_stage = false;
 static float acc_i, acc_q;
 static int32_t acc_count;
 static int32_t blk_count;
@@ -56,9 +63,10 @@ static double sum_k, sum_p, sum_kp, sum_pp, sum_kk;
 
 // UI side state
 static bool ui_active = false;
+static bool result_shown = false;
 static uint32_t ui_seq = 0;
 static uint32_t dial_start;
-static uint8_t mode_start, band_start, vfo_start;
+static uint8_t mode_start, band_start, vfo_start, filter_start;
 static int16_t rit_start;
 static uint32_t dsp_start;
 static uint32_t msg_until = 0;
@@ -69,7 +77,17 @@ bool FreqMeas_IsActive()
     return fm.run;
 }
 
-static void FreqMeas_ResetWindow()
+static void FreqMeas_SetOscillator(const double freq)
+{
+    const double d = 2.0 * PI * freq / FM_SAMPLERATE;
+    osc_freq = freq;
+    osc_c = cos(d);
+    osc_s = sin(d);
+    osc_re = 1.0;
+    osc_im = 0.0;
+}
+
+static void FreqMeas_ResetStage()
 {
     acc_i = acc_q = 0.0;
     acc_count = 0;
@@ -80,24 +98,114 @@ static void FreqMeas_ResetWindow()
     sum_k = sum_p = sum_kp = sum_pp = sum_kk = 0.0;
 }
 
+static void FreqMeas_RestartWindow()
+{
+    fine_stage = false;
+    FreqMeas_SetOscillator(FM_TONE_HZ);
+    FreqMeas_ResetStage();
+    prev_theta = 0.0;
+}
+
+static void FreqMeas_PublishResult(const bool valid, const double tone, const double rms)
+{
+    fm.valid = valid;
+    fm.tone_hz = tone;
+    fm.rms = rms;
+    fm.result_seq++;
+}
+
+/**
+ * @brief processes one finished block of the integrator
+ */
+static void FreqMeas_BlockDone(const double zi, const double zq)
+{
+    if (fine_stage == false)
+    {
+        // coarse stage: lag-1 autocorrelation of the block values
+        if (blk_count > 0)
+        {
+            c_re += zi * prev_i + zq * prev_q;
+            c_im += zq * prev_i - zi * prev_q;
+        }
+        prev_i = zi;
+        prev_q = zq;
+        blk_count++;
+
+        if (blk_count >= FM_COARSE_BLOCKS)
+        {
+            const double block_seconds = (double)FM_COARSE_SAMPLES / FM_SAMPLERATE;
+            const double offset = atan2(c_im, c_re) / (2.0 * PI * block_seconds);
+            if (offset > -FM_RANGE_HZ && offset < FM_RANGE_HZ)
+            {
+                // retune the oscillator to the tone and start the fine stage
+                FreqMeas_SetOscillator(FM_TONE_HZ + offset);
+                FreqMeas_ResetStage();
+                fine_stage = true;
+            }
+            else
+            {
+                FreqMeas_PublishResult(false, 0.0, 0.0);
+                FreqMeas_RestartWindow();
+            }
+        }
+    }
+    else
+    {
+        const double theta = atan2(zq, zi);
+        if (blk_count > 0)
+        {
+            // unwrap relative to the predicted phase advance (the offset to the oscillator is small), which is refined with the data collected so far
+            if (blk_count >= 20)
+            {
+                slope_est = phase_unwrapped / (double)(blk_count - 1);
+            }
+            double diff = theta - prev_theta - slope_est;
+            while (diff > PI)
+            {
+                diff -= 2.0 * PI;
+            }
+            while (diff < -PI)
+            {
+                diff += 2.0 * PI;
+            }
+            phase_unwrapped += slope_est + diff;
+        }
+        prev_theta = theta;
+
+        const double k = blk_count;
+        sum_k += k;
+        sum_kk += k * k;
+        sum_p += phase_unwrapped;
+        sum_kp += k * phase_unwrapped;
+        sum_pp += phase_unwrapped * phase_unwrapped;
+        blk_count++;
+
+        if (blk_count >= FM_FINE_BLOCKS)
+        {
+            const double block_seconds = (double)FM_FINE_SAMPLES / FM_SAMPLERATE;
+            const double n = blk_count;
+            const double den = n * sum_kk - sum_k * sum_k;
+            const double slope = (n * sum_kp - sum_k * sum_p) / den;               // rad per block
+            const double icpt = (sum_p - slope * sum_k) / n;
+            double ssr = sum_pp - icpt * sum_p - slope * sum_kp;                   // residual sum of squares
+            if (ssr < 0.0)
+            {
+                ssr = 0.0;
+            }
+            const double rms = sqrt(ssr / n);
+            const double tone = osc_freq + slope / (2.0 * PI * block_seconds);
+            FreqMeas_PublishResult(rms < FM_RMS_NOTONE && tone > (FM_TONE_HZ - FM_RANGE_HZ) && tone < (FM_TONE_HZ + FM_RANGE_HZ), tone, rms);
+            FreqMeas_RestartWindow();
+        }
+    }
+}
+
 void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
 {
-    if (osc_init == false)
-    {
-        const float32_t d = 2.0 * PI * FM_TONE_HZ / FM_SAMPLERATE;
-        osc_c = arm_cos_f32(d);
-        osc_s = arm_sin_f32(d);
-        osc_init = true;
-        fm.reset = true;
-    }
-
     if (fm.reset)
     {
         fm.reset = false;
-        FreqMeas_ResetWindow();
-        osc_re = 1.0;
-        osc_im = 0.0;
-        prev_theta = 0.0;
+        FreqMeas_RestartWindow();
     }
 
     for (int i = 0; i < blockSize; i++)
@@ -111,7 +219,7 @@ void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
         osc_im = osc_re * osc_s + osc_im * osc_c;
         osc_re = re;
 
-        if (++acc_count >= FM_BLOCK_SAMPLES)
+        if (++acc_count >= (fine_stage ? FM_FINE_SAMPLES : FM_COARSE_SAMPLES))
         {
             // keep the oscillator amplitude at 1
             float32_t norm = 1.5 - 0.5 * (osc_re * osc_re + osc_im * osc_im);
@@ -119,75 +227,9 @@ void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
             osc_im *= norm;
 
             const double zi = acc_i, zq = acc_q;
-            const double theta = atan2(zq, zi);
-
-            if (blk_count > 0)
-            {
-                // lag-1 autocorrelation of the block values: its angle is the phase advance per block, unambiguous within +/- 100 Hz
-                c_re += zi * prev_i + zq * prev_q;
-                c_im += zq * prev_i - zi * prev_q;
-            }
-            prev_i = zi;
-            prev_q = zq;
-
-            if (blk_count == FM_LOCK_BLOCKS)
-            {
-                // coarse estimate done, start the phase tracking
-                slope_est = atan2(c_im, c_re);
-                phase_unwrapped = 0.0;
-            }
-            else if (blk_count > FM_LOCK_BLOCKS)
-            {
-                // unwrap relative to the predicted phase advance; the prediction is refined with the data collected so far
-                const int32_t tracked = blk_count - FM_LOCK_BLOCKS;
-                if (tracked >= 150)
-                {
-                    slope_est = phase_unwrapped / (double)(tracked - 1);
-                }
-                double diff = theta - prev_theta - slope_est;
-                while (diff > PI)
-                {
-                    diff -= 2.0 * PI;
-                }
-                while (diff < -PI)
-                {
-                    diff += 2.0 * PI;
-                }
-                phase_unwrapped += slope_est + diff;
-            }
-            prev_theta = theta;
-
-            if (blk_count >= FM_LOCK_BLOCKS)
-            {
-                const double k = blk_count - FM_LOCK_BLOCKS;
-                sum_k += k;
-                sum_kk += k * k;
-                sum_p += phase_unwrapped;
-                sum_kp += k * phase_unwrapped;
-                sum_pp += phase_unwrapped * phase_unwrapped;
-            }
-
             acc_i = acc_q = 0.0;
             acc_count = 0;
-            blk_count++;
-
-            if (blk_count >= FM_BLOCKS_PER_WINDOW)
-            {
-                const double n = blk_count - FM_LOCK_BLOCKS;
-                const double den = n * sum_kk - sum_k * sum_k;
-                const double slope = (n * sum_kp - sum_k * sum_p) / den;               // rad per block
-                const double icpt = (sum_p - slope * sum_k) / n;
-                double ssr = sum_pp - icpt * sum_p - slope * sum_kp;                   // residual sum of squares
-                if (ssr < 0.0)
-                {
-                    ssr = 0.0;
-                }
-                fm.rms = sqrt(ssr / n);
-                fm.tone_hz = FM_TONE_HZ + slope / (2.0 * PI * FM_BLOCK_SECONDS);
-                fm.valid = fm.rms < FM_RMS_NOTONE;
-                fm.result_seq++;
-                FreqMeas_ResetWindow();
-            }
+            FreqMeas_BlockDone(zi, zq);
         }
     }
 }
@@ -215,6 +257,7 @@ static void FreqMeas_TakeSnapshot()
     vfo_start = get_active_vfo();
     rit_start = ts.rit_value;
     dsp_start = ts.dsp.active & FM_DSP_MASK;
+    filter_start = ts.filter_path;
 }
 
 static bool FreqMeas_SettingsUnchanged()
@@ -227,14 +270,34 @@ static bool FreqMeas_SettingsUnchanged()
             && ts.band->band_mode == band_start
             && get_active_vfo() == vfo_start
             && ts.rit_value == rit_start
+            && ts.filter_path == filter_start
             && (ts.dsp.active & FM_DSP_MASK) == dsp_start;
 }
 
 static void FreqMeas_Stop(const char* msg)
 {
+    if (fm.run && (ts.dmod_mode != DEMOD_USB || ts.filter_path == filter_start))
+    {
+        // restore the filter, unless the user has just selected another one
+        UiDriver_EndFreqMeasurement();
+    }
     fm.run = false;
     ui_active = false;
-    if (msg != NULL)
+    if (result_shown)
+    {
+        // keep the last result on the screen, without the "Measuring..." indication
+        char txt[64];
+        UiDriver_TextMsgGet(txt, sizeof(txt));
+        char* pos = strstr(txt, FM_MEASURING);
+        if (pos != NULL)
+        {
+            *pos = '\0';
+        }
+        FreqMeas_PutText(txt);
+        msg_until = ts.sysclock + FM_RESULT_HOLD_TIME;
+        msg_shown = true;
+    }
+    else if (msg != NULL)
     {
         FreqMeas_PutText(msg);
         msg_until = ts.sysclock + FM_MSG_TIME;
@@ -245,6 +308,7 @@ static void FreqMeas_Stop(const char* msg)
         UiDriver_TextMsgClear();
         msg_shown = false;
     }
+    result_shown = false;
 }
 
 static void FreqMeas_Start()
@@ -257,6 +321,7 @@ static void FreqMeas_Start()
     fm.run = true;
     ui_active = true;
     msg_shown = false;
+    result_shown = false;
     FreqMeas_PutText(FM_PROMPT FM_MEASURING);
 }
 
@@ -283,7 +348,7 @@ static void FreqMeas_ShowResult(const uint32_t dial_now)
     char txt[64];
     if (fm.valid == false)
     {
-        snprintf(txt, sizeof(txt), "Out of range or bad signal");
+        snprintf(txt, sizeof(txt), "Out of range or bad signal!");
     }
     else
     {
@@ -316,7 +381,7 @@ static void FreqMeas_ShowResult(const uint32_t dial_now)
             // ppm with two decimals: diff_Hz / nominal_MHz
             const int32_t ppm_c = (int32_t)(((int64_t)best_diff_dhz * 10000000) / best_nom);   // 0.01 ppm units
             const int32_t ap = ppm_c < 0 ? -ppm_c : ppm_c;
-            snprintf(txt, sizeof(txt), "F=%lu.%04lu d=%c%ld.%ldHz %c%ld.%02ldppm%s",
+            snprintf(txt, sizeof(txt), "F=%lu.%04lu %c%ld.%ldHz %c%ld.%02ldppm%s",
                     (unsigned long)khz, (unsigned long)frac,
                     best_diff_dhz < 0 ? '-' : '+', (long)(ad / 10), (long)(ad % 10),
                     ppm_c < 0 ? '-' : '+', (long)(ap / 100), (long)(ap % 100),

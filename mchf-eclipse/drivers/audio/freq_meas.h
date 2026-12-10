@@ -17,6 +17,10 @@ bool FreqMeas_IsActive(void);
 /** @brief audio side: feed demodulated audio (12 ksps) */
 void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize);
 
+/** @brief frequency range of the measurement (audio tone) in Hz, used for the display of the range in the spectrum */
+#define FREQ_MEAS_TONE_MIN_HZ 800
+#define FREQ_MEAS_TONE_MAX_HZ 1200
+
 /** @brief UI side: start / stop the measurement (long press of the 6th button) */
 void FreqMeas_Toggle(void);
 

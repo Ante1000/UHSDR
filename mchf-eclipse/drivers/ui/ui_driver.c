@@ -631,6 +631,19 @@ void UiDriver_TextMsgPutChar(char ch)
     ui_txt_msg_update = true;
 }
 
+/**
+ * @brief copies the current content of the text line (without trailing blanks)
+ */
+void UiDriver_TextMsgGet(char* dest, size_t size)
+{
+    strncpy(dest, ui_txt_msg_buffer, size - 1);
+    dest[size - 1] = '\0';
+    for (int idx = strlen(dest) - 1; idx >= 0 && dest[idx] == ' '; idx--)
+    {
+        dest[idx] = '\0';
+    }
+}
+
 void UiDriver_TextMsgPutSign(const char *s)
 {
 	UiDriver_TextMsgPutChar('<');
@@ -6271,6 +6284,9 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 	UiDriver_DisplayEncoderTwoMode();         // DSP control is mapped to column 2
 }
 
+static uint16_t freq_meas_saved_filter = 0;
+static bool freq_meas_filter_saved = false;
+
 /**
  * @brief prepares the radio for the carrier frequency measurement (freq_meas.c): USB, DSP / NR / notch / NB off, RIT 0
  */
@@ -6288,12 +6304,42 @@ void UiDriver_PrepareFreqMeasurement()
         UiDriver_FrequencyUpdateLOandDisplay(false);
     }
 
+    // the 4th filter in the list of the SSB filters is the narrowest one, it is used during the measurement
+    // (the filter selected before is restored at the end)
+    const uint16_t filter_mode = AudioFilter_GetFilterModeFromDemodMode(DEMOD_USB);
+    freq_meas_saved_filter = ts.filter_path_mem[filter_mode][0];
+    freq_meas_filter_saved = true;
+    if (ts.filter_path_mem[filter_mode][4] != 0)
+    {
+        ts.filter_path_mem[filter_mode][0] = ts.filter_path_mem[filter_mode][4];
+        AudioDriver_SetProcessingChain(DEMOD_USB, false);
+        UiDriver_UpdateDisplayAfterParamChange();
+    }
+
     UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
     // the noise blanker and the post AGC noise reduction are not covered by the DSP mode
     ts.dsp.active &= ~(DSP_NB_ENABLE|DSP_NR_POSTAGC_ENABLE);
     ts.dsp.active_toggle = ts.dsp.active;
     AudioDriver_SetProcessingChain(ts.dmod_mode, true);
     UiDriver_DisplayEncoderTwoMode();
+}
+
+/**
+ * @brief ends the carrier frequency measurement: restores the filter selection of USB
+ */
+void UiDriver_EndFreqMeasurement()
+{
+    if (freq_meas_filter_saved)
+    {
+        const uint16_t filter_mode = AudioFilter_GetFilterModeFromDemodMode(DEMOD_USB);
+        freq_meas_filter_saved = false;
+        ts.filter_path_mem[filter_mode][0] = freq_meas_saved_filter;
+        if (ts.dmod_mode == DEMOD_USB)
+        {
+            AudioDriver_SetProcessingChain(DEMOD_USB, false);
+            UiDriver_UpdateDisplayAfterParamChange();
+        }
+    }
 }
 
 /**

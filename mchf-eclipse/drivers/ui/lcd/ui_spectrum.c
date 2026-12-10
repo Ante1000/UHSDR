@@ -24,6 +24,7 @@
 #include "radio_management.h"
 #include "rtty.h"
 #include "cw_decoder.h"
+#include "freq_meas.h"
 #include "audio_nr.h"
 #include "psk.h"
 #include "uhsdr_math.h"
@@ -1575,8 +1576,15 @@ void UiSpectrum_CalculateDisplayFilterBW(float32_t* width_pixel_, float32_t* lef
 
     const FilterPathDescriptor* path_p = &FilterPathInfo[ts.filter_path];
     const FilterDescriptor* filter_p = &FilterInfo[path_p->id];
-    const float32_t width = filter_p->width;
-    const float32_t offset = path_p->offset!=0 ? path_p->offset : width/2;
+    float32_t width = filter_p->width;
+    float32_t offset = path_p->offset!=0 ? path_p->offset : width/2;
+
+    if (FreqMeas_IsActive())
+    {
+        // during the carrier frequency measurement the range of the measurement is shown instead of the filter bandwidth
+        width = FREQ_MEAS_TONE_MAX_HZ - FREQ_MEAS_TONE_MIN_HZ;
+        offset = (FREQ_MEAS_TONE_MAX_HZ + FREQ_MEAS_TONE_MIN_HZ) / 2;
+    }
 
     UiSpectrum_UpdateSpectrumPixelParameters(); // before accessing pixel parameters, request update according to configuration
 
