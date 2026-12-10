@@ -242,7 +242,7 @@ uint32_t UiDriver_GetActiveDSPFunctions(void);
 void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode);
 void UiDriver_PrepareFreqMeasurement(void);
 void UiDriver_EndFreqMeasurement(bool restore_filter_selection);
-void UiDriver_TextMsgGet(char* dest, size_t size);
+void UiDriver_TextMsgSet(const char* txt);
 bool UiDriver_CheckTouchRegion(const UiArea_t* tr_p);
 void UiDriver_Power2String(char* txt, size_t txt_len,uint32_t power_mW);
 

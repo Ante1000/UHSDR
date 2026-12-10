@@ -3,11 +3,11 @@
  *
  * Experimental: measurement of the frequency of a steady carrier from the audio tone it produces in USB.
  *
- * Principle, two stages per window of 20 s:
+ * Principle, two stages per window of 10 s:
  *  1. coarse (2 s): the audio is mixed with a 1000 Hz oscillator and integrated in blocks of 2 ms (bandwidth 500 Hz).
  *     The angle of the lag-1 autocorrelation of the block values is the frequency offset of the tone, unambiguous within
  *     +/- 250 Hz. Only offsets within +/- 200 Hz (tone 800 ... 1200 Hz) are accepted.
- *  2. fine (18 s): the oscillator is retuned to the coarse result, the blocks are 50 ms long (bandwidth 20 Hz).
+ *  2. fine (8 s): the oscillator is retuned to the coarse result, the blocks are 50 ms long (bandwidth 20 Hz).
  *     The phase of the blocks is unwrapped and a straight line is fitted. Its slope is the remaining offset
  *     (resolution in the mHz range for a good signal).
  * The measured carrier frequency is the dial frequency plus the tone.
@@ -29,11 +29,10 @@
 #define FM_COARSE_SAMPLES   24                                  // 2 ms: unambiguous phase for offsets within +/- 250 Hz
 #define FM_COARSE_BLOCKS    1000                                // 2 s
 #define FM_FINE_SAMPLES     600                                 // 50 ms
-#define FM_FINE_BLOCKS      360                                 // 18 s
+#define FM_FINE_BLOCKS      160                                 // 8 s
 #define FM_RMS_WEAK         1.0                                 // rad, residual of the phase fit: above this the result is marked as unsure
 #define FM_RMS_NOTONE       1.6                                 // rad, above this there is no usable tone (noise gives ~1.8)
 #define FM_PROMPT           "Set 4.995, 9.995 or 14.995 MHz"
-#define FM_MEASURING        " Measuring..."
 #define FM_MSG_TIME         300                                 // 3 s in 10 ms ticks
 #define FM_RESULT_HOLD_TIME 6000                                // the last result stays on the screen for 60 s after the end
 
@@ -45,6 +44,7 @@ typedef struct
     volatile double tone_hz;        // result: measured tone
     volatile double rms;            // result: residual of the phase fit in rad
     volatile bool valid;            // result: usable
+    volatile uint8_t progress;      // progress of the running window in percent
 } fm_shared_t;
 
 static fm_shared_t fm;
@@ -64,6 +64,8 @@ static double sum_k, sum_p, sum_kp, sum_pp, sum_kk;
 // UI side state
 static bool ui_active = false;
 static bool result_shown = false;
+static char base_text[64];            // text of the line without the progress indication
+static int16_t progress_shown = -1;
 static uint32_t ui_seq = 0;
 static uint32_t dial_start;
 static uint8_t mode_start, band_start, vfo_start, filter_start;
@@ -100,6 +102,7 @@ static void FreqMeas_ResetStage()
 
 static void FreqMeas_RestartWindow()
 {
+    fm.progress = 0;
     fine_stage = false;
     FreqMeas_SetOscillator(FM_TONE_HZ);
     FreqMeas_ResetStage();
@@ -119,6 +122,11 @@ static void FreqMeas_PublishResult(const bool valid, const double tone, const do
  */
 static void FreqMeas_BlockDone(const double zi, const double zq)
 {
+    // progress of the window in percent (the coarse stage takes FM_COARSE_BLOCKS * FM_COARSE_SAMPLES samples, the fine stage the rest)
+    const uint32_t total = FM_COARSE_BLOCKS * FM_COARSE_SAMPLES + FM_FINE_BLOCKS * FM_FINE_SAMPLES;
+    const uint32_t done = fine_stage ? (FM_COARSE_BLOCKS * FM_COARSE_SAMPLES + blk_count * FM_FINE_SAMPLES) : (blk_count * FM_COARSE_SAMPLES);
+    fm.progress = (uint8_t)((100 * done) / total);
+
     if (fine_stage == false)
     {
         // coarse stage: lag-1 autocorrelation of the block values
@@ -236,12 +244,22 @@ void FreqMeas_RxProcessor(const float32_t * src, int16_t blockSize)
 
 static void FreqMeas_PutText(const char* txt)
 {
-    UiDriver_TextMsgClear();
-    while (*txt != '\0')
+    UiDriver_TextMsgSet(txt);
+}
+
+/**
+ * @brief shows the text of the line followed by the progress of the running window, if it fits into the line
+ */
+static void FreqMeas_ShowProgress()
+{
+    char txt[80];
+    const int len = snprintf(txt, sizeof(txt), "%s Measuring (%u%%)", base_text, (unsigned int)fm.progress);
+    if (len > (int)ts.Layout->TextMsg_buffer_max)
     {
-        UiDriver_TextMsgPutChar(*txt);
-        txt++;
+        snprintf(txt, sizeof(txt), "%s (%u%%)", base_text, (unsigned int)fm.progress);
     }
+    progress_shown = fm.progress;
+    FreqMeas_PutText(txt);
 }
 
 #define FM_DSP_MASK (DSP_NR_ENABLE|DSP_NR_POSTAGC_ENABLE|DSP_NOTCH_ENABLE|DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE|DSP_NB_ENABLE)
@@ -284,15 +302,8 @@ static void FreqMeas_Stop(const char* msg)
     ui_active = false;
     if (result_shown)
     {
-        // keep the last result on the screen, without the "Measuring..." indication
-        char txt[64];
-        UiDriver_TextMsgGet(txt, sizeof(txt));
-        char* pos = strstr(txt, FM_MEASURING);
-        if (pos != NULL)
-        {
-            *pos = '\0';
-        }
-        FreqMeas_PutText(txt);
+        // keep the last result on the screen, without the progress indication
+        FreqMeas_PutText(base_text);
         msg_until = ts.sysclock + FM_RESULT_HOLD_TIME;
         msg_shown = true;
     }
@@ -321,7 +332,9 @@ static void FreqMeas_Start()
     ui_active = true;
     msg_shown = false;
     result_shown = false;
-    FreqMeas_PutText(FM_PROMPT FM_MEASURING);
+    snprintf(base_text, sizeof(base_text), "%s", FM_PROMPT);
+    fm.progress = 0;
+    FreqMeas_ShowProgress();
 }
 
 void FreqMeas_Toggle()
@@ -392,12 +405,9 @@ static void FreqMeas_ShowResult(const uint32_t dial_now)
                     (unsigned long)khz, (unsigned long)frac, fm.rms > FM_RMS_WEAK ? " ?" : "");
         }
     }
-    // the next window is already running
-    if (strlen(txt) + strlen(FM_MEASURING) <= ts.Layout->TextMsg_buffer_max)
-    {
-        strncat(txt, FM_MEASURING, sizeof(txt) - strlen(txt) - 1);
-    }
-    FreqMeas_PutText(txt);
+    snprintf(base_text, sizeof(base_text), "%s", txt);
+    result_shown = true;
+    FreqMeas_ShowProgress();
 }
 
 void FreqMeas_UiHandler()
@@ -428,6 +438,10 @@ void FreqMeas_UiHandler()
         {
             ui_seq = fm.result_seq;
             FreqMeas_ShowResult(dial_now);
+        }
+        else if (fm.progress != progress_shown)
+        {
+            FreqMeas_ShowProgress();
         }
     }
 }

@@ -632,16 +632,21 @@ void UiDriver_TextMsgPutChar(char ch)
 }
 
 /**
- * @brief copies the current content of the text line (without trailing blanks)
+ * @brief replaces the content of the text line (without clearing the line first, so there is no flicker)
  */
-void UiDriver_TextMsgGet(char* dest, size_t size)
+void UiDriver_TextMsgSet(const char* txt)
 {
-    strncpy(dest, ui_txt_msg_buffer, size - 1);
-    dest[size - 1] = '\0';
-    for (int idx = strlen(dest) - 1; idx >= 0 && dest[idx] == ' '; idx--)
+    for (int idx = 0; idx < ts.Layout->TextMsg_buffer_max; idx++)
     {
-        dest[idx] = '\0';
+        ui_txt_msg_buffer[idx] = *txt != '\0' ? *txt++ : ' ';
     }
+    ui_txt_msg_buffer[ts.Layout->TextMsg_buffer_max] = '\0';
+    ui_txt_msg_idx = ts.Layout->TextMsg_buffer_max;
+    while (ui_txt_msg_idx > 1 && ui_txt_msg_buffer[ui_txt_msg_idx - 1] == ' ')
+    {
+        ui_txt_msg_idx--;
+    }
+    ui_txt_msg_update = true;
 }
 
 void UiDriver_TextMsgPutSign(const char *s)
