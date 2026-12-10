@@ -47,6 +47,8 @@
 - No changes to the TX path.
 - Flashing does not touch the existing EEPROM settings/calibration.
 
+
+
 <div align="center"><h1><b>The UHSDR Project</b></h1></div>
 
 UHSDR stands for **U**niversal**H**am**S**oftware**D**efined**R**adio.
