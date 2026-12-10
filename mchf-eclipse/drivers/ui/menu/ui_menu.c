@@ -785,17 +785,17 @@ void UiMenu_UpdateItem(uint16_t select, MenuProcessingMode_t mode, int pos, int 
     switch(select)          //  DSP_NR_STRENGTH_MAX
     {
     case MENU_DSP_NR_STRENGTH:  // DSP Noise reduction strength
-    	// shown as 1...20, internally 10...200 (steps of 10)
-    	if(var != 0)
+        // shown as 1...20, internally 10...200 (steps of 10)
+        if(var != 0)
     	{
-    		// a stored value which is not a multiple of 10 is aligned to the displayed scale on the first change
-    		ts.dsp.nr_strength = DSP_NR_STRENGTH_TO_UI(ts.dsp.nr_strength) * DSP_NR_STRENGTH_UI_DIV;
+            // a stored value which is not a multiple of 10 is aligned to the displayed scale on the first change
+            ts.dsp.nr_strength = DSP_NR_STRENGTH_TO_UI(ts.dsp.nr_strength) * DSP_NR_STRENGTH_UI_DIV;
     	}
         var_change = UiDriverMenuItemChangeUInt8(var, mode, &ts.dsp.nr_strength,
                                               DSP_NR_STRENGTH_UI_MIN * DSP_NR_STRENGTH_UI_DIV,
                                               DSP_NR_STRENGTH_MAX,
                                               DSP_NR_STRENGTH_DEFAULT,
-											  DSP_NR_STRENGTH_UI_DIV
+                                              DSP_NR_STRENGTH_UI_DIV
                                              );
         if(var_change)
         {

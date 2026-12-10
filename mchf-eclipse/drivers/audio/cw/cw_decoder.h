@@ -50,6 +50,7 @@ typedef struct
 extern cw_config_t cw_decoder_config;
 
 
+void CwDecode_LedCheck(void);
 void CwDecode_RxProcessor(float32_t * const src, int16_t blockSize);
 void CwDecode_Filter_Set(void);
 //void CW_Decoder_WPM_display_erase(void);

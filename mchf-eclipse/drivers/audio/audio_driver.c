@@ -2352,7 +2352,9 @@ static void AudioDriver_RxHandleIqCorrection(float32_t* i_buffer, float32_t* q_b
 #define NB_IQ_THR_MAX       8.0f    // threshold (x average magnitude) at setting 1: only very strong impulses
 #define NB_IQ_THR_MIN       3.0f    // threshold at MAX_NB_SETTING: triggers on the noise peaks, about 1% of samples
 
-static void AudioDriver_RxNoiseBlanker(float32_t* i_buf, float32_t* q_buf, const uint16_t blockSize)
+static bool nb_iq_was_active = false;   // the state of the NB is restarted when it gets enabled again
+
+static void AudioDriver_RxNoiseBlankerRun(float32_t* i_buf, float32_t* q_buf, const uint16_t blockSize)
 {
     static float32_t delay_i[NB_IQ_DELAY];
     static float32_t delay_q[NB_IQ_DELAY];
@@ -2361,17 +2363,10 @@ static void AudioDriver_RxNoiseBlanker(float32_t* i_buf, float32_t* q_buf, const
     static uint8_t   blank_left = 0;
     static uint16_t  run_len = 0;
     static float32_t mag_avg = 0.0f;
-    static bool      was_active = false;
 
-    if (is_dsp_nb_active() == false)
+    if (nb_iq_was_active == false)
     {
-        was_active = false;     // state is restarted when it gets enabled again
-        return;
-    }
-
-    if (was_active == false)
-    {
-        was_active = true;
+        nb_iq_was_active = true;
         memset(delay_i, 0, sizeof(delay_i));
         memset(delay_q, 0, sizeof(delay_q));
         memset(delay_blank, 0, sizeof(delay_blank));
@@ -2452,6 +2447,18 @@ static void AudioDriver_RxNoiseBlanker(float32_t* i_buf, float32_t* q_buf, const
 
         i_buf[n] = out_blank ? 0.0f : out_i;
         q_buf[n] = out_blank ? 0.0f : out_q;
+    }
+}
+
+static void AudioDriver_RxNoiseBlanker(float32_t* i_buf, float32_t* q_buf, const uint16_t blockSize)
+{
+    if (is_dsp_nb_active())
+    {
+        AudioDriver_RxNoiseBlankerRun(i_buf, q_buf, blockSize);
+    }
+    else
+    {
+        nb_iq_was_active = false;
     }
 }
 

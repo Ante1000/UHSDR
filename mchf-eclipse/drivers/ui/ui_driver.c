@@ -185,7 +185,7 @@ ulong tune_steps[T_STEP_MAX_STEPS] =
 		T_STEP_1HZ,
 		T_STEP_10HZ,
 		T_STEP_100HZ,
-		T_STEP_20HZ,        // changed to 500 Hz by UiDriver_UpdateTuningStepSlot if the 500 Hz and 5 kHz steps are on
+        T_STEP_20HZ,        // changed to 500 Hz by UiDriver_UpdateTuningStepSlot if the 500 Hz and 5 kHz steps are on
 		T_STEP_1KHZ,
 		T_STEP_5KHZ,
 		T_STEP_9KHZ,
@@ -1450,7 +1450,7 @@ static void UiDriver_PressHoldStep(uchar is_up)
 	{
 	case T_STEP_1HZ_IDX:	// 1Hz step size
 	case T_STEP_10HZ_IDX:	// 10Hz step size
-	case T_STEP_20HZ_IDX:	// 20Hz step size (CW only)
+    case T_STEP_20HZ_IDX:	// 20Hz step size (CW only)
 		minus_idx = T_STEP_1HZ_IDX;		// use 1 Hz as small step size
 		plus_idx = T_STEP_1KHZ_IDX;		// use 1 kHz as large step size
 		break;
@@ -1628,10 +1628,10 @@ void UiDriver_DisplayFreqStepSize()
 	const int32_t digit_idx = pow10%3;
 
 	const char* stepUnitPrefix[] = { "","k","M","G","T"};
-	const int32_t step_value = (int)(df.tuning_step/exp10((digit_group)*3));
-	// "100 Hz", "10 kHz", but "100kHz" without space since there is no room for it
-	const char* step_sep = (digit_group > 0 && step_value >= 100) ? "" : " ";
-	snprintf(step_name,10,"%d%s%sHz",(int)step_value, step_sep, stepUnitPrefix[digit_group]);
+    const int32_t step_value = (int)(df.tuning_step/exp10((digit_group)*3));
+    // "100 Hz", "10 kHz", but "100kHz" without space since there is no room for it
+    const char* step_sep = (digit_group > 0 && step_value >= 100) ? "" : " ";
+    snprintf(step_name,10,"%d%s%sHz",(int)step_value, step_sep, stepUnitPrefix[digit_group]);
 
 	UiLcdHy28_PrintTextCentered(ts.Layout->TUNE_STEP.x,ts.Layout->TUNE_STEP.y,ts.Layout->TUNE_STEP.w,step_name,color,stepsize_background,0);
 
@@ -1819,6 +1819,11 @@ static void UiDriver_CreateFunctionButtons(bool full_repaint)
 
 	// Button F5
 	UiDriver_FButton_F5Tune();
+
+#ifdef UI_BRD_OVI40
+    // "D" right of the F5 box: reminder of the 6th button (default step and frequency)
+    UiLcdHy28_PrintText(ts.Layout->BOTTOM_BAR.x + 5*(ts.Layout->BOTTOM_BAR.w+2) + 6, ts.Layout->BOTTOM_BAR.y, "D", White, Black, 0);
+#endif
 }
 
 void UiDriver_SetSpectrumMode(SpectrumMode_t mode)
@@ -2284,7 +2289,7 @@ static void UiDriver_UpdateMeter(uchar val, uchar warn, uint32_t color_norm, uin
 				col = Red2;                 // yes - display values above that color in red
 			}
 
-			UiLcdHy28_DrawStraightLineTriple(((ts.Layout->SM_IND.x + 18) + i*(3 + 2)),(ypos - v_s_top),v_s,LCD_DIR_VERTICAL,col);
+            UiLcdHy28_DrawStraightLineTriple(((ts.Layout->SM_IND.x + 18) + i*(3 + 2)),(ypos - v_s_top),v_s,LCD_DIR_VERTICAL,col);
 		}
 
 		meters[meterId].last = val;
@@ -2723,15 +2728,15 @@ static void UiDriver_UpdateLcdFreq(uint32_t dial_freq, uint16_t color, uint16_t 
  */
 void UiDriver_UpdateTuningStepSlot(void)
 {
-	tune_steps[T_STEP_20HZ_IDX] = ts.vfo_steps_500_5k ? 500 : T_STEP_20HZ;
+    tune_steps[T_STEP_20HZ_IDX] = ts.vfo_steps_500_5k ? 500 : T_STEP_20HZ;
 
-	if (ts.vfo_steps_500_5k == 0)
-	{
-		// the 20 Hz step is not stored, 5 kHz does not exist in this case
-		if (df.selected_idx == T_STEP_20HZ_IDX && ts.dmod_mode != DEMOD_CW) { df.selected_idx = T_STEP_100HZ_IDX; }
-		else if (df.selected_idx == T_STEP_5KHZ_IDX) { df.selected_idx = T_STEP_1KHZ_IDX; }
-	}
-	df.tuning_step = tune_steps[df.selected_idx];
+    if (ts.vfo_steps_500_5k == 0)
+    {
+        // the 20 Hz step is not stored, 5 kHz does not exist in this case
+        if (df.selected_idx == T_STEP_20HZ_IDX && ts.dmod_mode != DEMOD_CW) { df.selected_idx = T_STEP_100HZ_IDX; }
+        else if (df.selected_idx == T_STEP_5KHZ_IDX) { df.selected_idx = T_STEP_1KHZ_IDX; }
+    }
+    df.tuning_step = tune_steps[df.selected_idx];
 }
 
 //*----------------------------------------------------------------------------
@@ -2745,52 +2750,52 @@ void UiDriver_ChangeTuningStep(uchar is_up)
 {
     const int8_t step = is_up ? +1 : -1;
 
-	// the order in which the tuning steps are offered
-	static const uint8_t step_order_with_500_5k[] =
-	{
-			T_STEP_1HZ_IDX, T_STEP_10HZ_IDX, T_STEP_100HZ_IDX, T_STEP_20HZ_IDX /* 500 Hz */, T_STEP_1KHZ_IDX, T_STEP_5KHZ_IDX,
-			T_STEP_9KHZ_IDX, T_STEP_10KHZ_IDX, T_STEP_100KHZ_IDX, T_STEP_1MHZ_IDX, T_STEP_10MHZ_IDX
-	};
-	static const uint8_t step_order_without_500_5k[] =
-	{
-			T_STEP_1HZ_IDX, T_STEP_10HZ_IDX, T_STEP_20HZ_IDX /* CW only */, T_STEP_100HZ_IDX, T_STEP_1KHZ_IDX,
-			T_STEP_9KHZ_IDX, T_STEP_10KHZ_IDX, T_STEP_100KHZ_IDX, T_STEP_1MHZ_IDX, T_STEP_10MHZ_IDX
-	};
+    // the order in which the tuning steps are offered
+    static const uint8_t step_order_with_500_5k[] =
+    {
+            T_STEP_1HZ_IDX, T_STEP_10HZ_IDX, T_STEP_100HZ_IDX, T_STEP_20HZ_IDX /* 500 Hz */, T_STEP_1KHZ_IDX, T_STEP_5KHZ_IDX,
+            T_STEP_9KHZ_IDX, T_STEP_10KHZ_IDX, T_STEP_100KHZ_IDX, T_STEP_1MHZ_IDX, T_STEP_10MHZ_IDX
+    };
+    static const uint8_t step_order_without_500_5k[] =
+    {
+            T_STEP_1HZ_IDX, T_STEP_10HZ_IDX, T_STEP_20HZ_IDX /* CW only */, T_STEP_100HZ_IDX, T_STEP_1KHZ_IDX,
+            T_STEP_9KHZ_IDX, T_STEP_10KHZ_IDX, T_STEP_100KHZ_IDX, T_STEP_1MHZ_IDX, T_STEP_10MHZ_IDX
+    };
 
-	const uint8_t* step_order = ts.vfo_steps_500_5k ? step_order_with_500_5k : step_order_without_500_5k;
-	int32_t count = ts.vfo_steps_500_5k ? sizeof(step_order_with_500_5k) : sizeof(step_order_without_500_5k);
+    const uint8_t* step_order = ts.vfo_steps_500_5k ? step_order_with_500_5k : step_order_without_500_5k;
+    int32_t count = ts.vfo_steps_500_5k ? sizeof(step_order_with_500_5k) : sizeof(step_order_without_500_5k);
 
 	if((!ts.xvtr_adjust_flag) && (!ts.xverter_mode))
 	{
-		// are we NOT in "transverter adjust" or transverter mode *NOT* on? everything up to and including 100 kHz
-		for (int32_t i = 0; i < count; i++)
-		{
-			if (step_order[i] == T_STEP_100KHZ_IDX)
-			{
-				count = i + 1;
-				break;
-			}
-		}
+        // are we NOT in "transverter adjust" or transverter mode *NOT* on? everything up to and including 100 kHz
+        for (int32_t i = 0; i < count; i++)
+        {
+            if (step_order[i] == T_STEP_100KHZ_IDX)
+            {
+                count = i + 1;
+                break;
+            }
+        }
 	}
 
-	int32_t pos = 0;
-	for (int32_t i = 0; i < count; i++)
+    int32_t pos = 0;
+    for (int32_t i = 0; i < count; i++)
 	{
-		if (step_order[i] == df.selected_idx)
-		{
-			pos = i;
-			break;
-		}
+        if (step_order[i] == df.selected_idx)
+        {
+            pos = i;
+            break;
+        }
 	}
 
-	uint8_t idx;
-	do
-	{
-		pos = (pos + step + count) % count;
-		idx = step_order[pos];
-		// the 20 Hz step only in CW mode, 9 kHz step only on MW and LW
-	} while ((idx == T_STEP_20HZ_IDX && ts.vfo_steps_500_5k == 0 && ts.dmod_mode != DEMOD_CW)
-			|| (idx == T_STEP_9KHZ_IDX && ((df.tune_old) > 1600001)));
+    uint8_t idx;
+    do
+    {
+        pos = (pos + step + count) % count;
+        idx = step_order[pos];
+        // the 20 Hz step only in CW mode, 9 kHz step only on MW and LW
+    } while ((idx == T_STEP_20HZ_IDX && ts.vfo_steps_500_5k == 0 && ts.dmod_mode != DEMOD_CW)
+            || (idx == T_STEP_9KHZ_IDX && ((df.tune_old) > 1600001)));
 
 	df.tuning_step	= tune_steps[idx];
 	df.selected_idx = idx;
@@ -3512,22 +3517,22 @@ static bool UiDriver_CheckFrequencyEncoder()
 				enc_multiplier = 1;    //limit speed to 100000kHz/step
 			}
 
-			// extra acceleration (menu "Dyn. Tune Accel.") only once the fast tuning ranges above are reached,
-			// never more than 100 kHz per encoder step and never less than the multiplier we already have
-			const uint8_t dyn_tune_accel = (ts.dmod_mode == DEMOD_CW) ? ts.dyn_tune_accel_cw : ts.dyn_tune_accel;
-			if (enc_multiplier > 1 && dyn_tune_accel > 1)
-			{
-				int accel_limit = 100000 / (int)df.tuning_step;
-				int accel_multiplier = enc_multiplier * dyn_tune_accel;
-				if (accel_multiplier > accel_limit)
-				{
-					accel_multiplier = accel_limit;
-				}
-				if (accel_multiplier > enc_multiplier)
-				{
-					enc_multiplier = accel_multiplier;
-				}
-			}
+            // extra acceleration (menu "Dyn. Tune Accel.") only once the fast tuning ranges above are reached,
+            // never more than 100 kHz per encoder step and never less than the multiplier we already have
+            const uint8_t dyn_tune_accel = (ts.dmod_mode == DEMOD_CW) ? ts.dyn_tune_accel_cw : ts.dyn_tune_accel;
+            if (enc_multiplier > 1 && dyn_tune_accel > 1)
+            {
+                int accel_limit = 100000 / (int)df.tuning_step;
+                int accel_multiplier = enc_multiplier * dyn_tune_accel;
+                if (accel_multiplier > accel_limit)
+                {
+                    accel_multiplier = accel_limit;
+                }
+                if (accel_multiplier > enc_multiplier)
+                {
+                    enc_multiplier = accel_multiplier;
+                }
+            }
 		}
 
 
@@ -3733,12 +3738,12 @@ static void UiDriver_CheckEncoderTwo()
 					if(ts.dmod_mode != DEMOD_FM)	 	// is this *NOT* FM?  Change RF gain
 					{
 
-							if (agc_wdsp_conf.thresh_auto == false)
-							{
-								// with the automatic AGC threshold nothing is adjusted here
-								agc_wdsp_conf.thresh = change_and_limit_int(agc_wdsp_conf.thresh,pot_diff_step,AGC_THRESH_MIN,AGC_THRESH_MAX);
-								AudioDriver_AgcWdsp_Set();
-							}
+                            if (agc_wdsp_conf.thresh_auto == false)
+                            {
+                                // with the automatic AGC threshold nothing is adjusted here
+                                agc_wdsp_conf.thresh = change_and_limit_int(agc_wdsp_conf.thresh,pot_diff_step,AGC_THRESH_MIN,AGC_THRESH_MAX);
+                                AudioDriver_AgcWdsp_Set();
+                            }
 					}
 					else	 		// it is FM - change squelch setting
 					{
@@ -3750,17 +3755,17 @@ static void UiDriver_CheckEncoderTwo()
 
 					// Update DSP/NB setting
 				case ENC_TWO_MODE_SIG_PROC:
-						// noise blanker strength (the NB is switched on and off with a long press of the encoder button)
-						ts.dsp.nb_setting = change_and_limit_uint(ts.dsp.nb_setting,pot_diff_step,1,MAX_NB_SETTING);
+                        // noise blanker strength (the NB is switched on and off with a long press of the encoder button)
+                        ts.dsp.nb_setting = change_and_limit_uint(ts.dsp.nb_setting,pot_diff_step,1,MAX_NB_SETTING);
 					UiDriver_DisplayNoiseBlanker(1);
 					break;
 				case ENC_TWO_MODE_NR:
 					if (is_dsp_nr())        // only allow adjustment if DSP NR is active
 					{	//
-				    	// the strength is shown and adjusted as 1...20, internally it is 10...200
-				    	uint32_t nr_ui = DSP_NR_STRENGTH_TO_UI(ts.dsp.nr_strength);
-				    	nr_ui = change_and_limit_uint(nr_ui,pot_diff_step,DSP_NR_STRENGTH_UI_MIN,DSP_NR_STRENGTH_UI_MAX);
-				    	ts.dsp.nr_strength = nr_ui * DSP_NR_STRENGTH_UI_DIV;
+                        // the strength is shown and adjusted as 1...20, internally it is 10...200
+                        uint32_t nr_ui = DSP_NR_STRENGTH_TO_UI(ts.dsp.nr_strength);
+                        nr_ui = change_and_limit_uint(nr_ui,pot_diff_step,DSP_NR_STRENGTH_UI_MIN,DSP_NR_STRENGTH_UI_MAX);
+                        ts.dsp.nr_strength = nr_ui * DSP_NR_STRENGTH_UI_DIV;
 
 						// this causes considerable noise
 						//AudioDriver_SetRxAudioProcessing(ts.dmod_mode, false);
@@ -4015,7 +4020,7 @@ static void UiDriver_DisplayEncoderOneMode()
  */
 static bool UiDriver_IsAgcBoxAdjustable()
 {
-	return (ts.dmod_mode == DEMOD_FM) || (agc_wdsp_conf.thresh_auto == false);
+    return (ts.dmod_mode == DEMOD_FM) || (agc_wdsp_conf.thresh_auto == false);
 }
 
 /**
@@ -4023,7 +4028,7 @@ static bool UiDriver_IsAgcBoxAdjustable()
  */
 static uint8_t UiDriver_EncoderTwoDefaultMode()
 {
-	return UiDriver_IsAgcBoxAdjustable() ? ENC_TWO_MODE_RF_GAIN : ENC_TWO_MODE_SIG_PROC;
+    return UiDriver_IsAgcBoxAdjustable() ? ENC_TWO_MODE_RF_GAIN : ENC_TWO_MODE_SIG_PROC;
 }
 
 static bool UiDriver_IsApplicableEncoderTwoMode(uint8_t mode)
@@ -4031,15 +4036,15 @@ static bool UiDriver_IsApplicableEncoderTwoMode(uint8_t mode)
 	bool retval = true;
 	switch(mode)
 	{
-	case ENC_TWO_MODE_RF_GAIN:
-		// with the automatic AGC threshold there is nothing to adjust in the AGC box,
-		// so the encoder button does not select it any more (FM: this box is the squelch)
-		retval = UiDriver_IsAgcBoxAdjustable();
-		break;
-	case ENC_TWO_MODE_NR:
-		// the NR strength can only be adjusted when NR is on
-		retval = is_dsp_nr();
-		break;
+    case ENC_TWO_MODE_RF_GAIN:
+        // with the automatic AGC threshold there is nothing to adjust in the AGC box,
+        // so the encoder button does not select it any more (FM: this box is the squelch)
+        retval = UiDriver_IsAgcBoxAdjustable();
+        break;
+    case ENC_TWO_MODE_NR:
+        // the NR strength can only be adjusted when NR is on
+        retval = is_dsp_nr();
+        break;
 	case ENC_TWO_MODE_RTTY_SHIFT:
 		// only switch to rtty adjustment, if rtty enabled!
 		retval = is_demod_rtty();
@@ -4267,7 +4272,7 @@ static void UiDriver_DisplayDSPMode(bool encoder_active)
 		break;
 	case DSP_NR_ENABLE:
 		txt[0] = "NR";
-		snprintf(val_txt,7,"%5u", (unsigned int)DSP_NR_STRENGTH_TO_UI(ts.dsp.nr_strength));
+        snprintf(val_txt,7,"%5u", (unsigned int)DSP_NR_STRENGTH_TO_UI(ts.dsp.nr_strength));
 		txt[1] = val_txt;
 		txt_is_value = true;
 		break;
@@ -4276,7 +4281,7 @@ static void UiDriver_DisplayDSPMode(bool encoder_active)
 		break;
 	case DSP_NOTCH_ENABLE|DSP_NR_ENABLE:
 	txt[0] = "NR+NOTC";
-	snprintf(val_txt,7,"%5u", (unsigned int)DSP_NR_STRENGTH_TO_UI(ts.dsp.nr_strength));
+    snprintf(val_txt,7,"%5u", (unsigned int)DSP_NR_STRENGTH_TO_UI(ts.dsp.nr_strength));
 	txt[1] = val_txt;
 	txt_is_value = true;
 	break;
@@ -4379,8 +4384,8 @@ static void UiDriver_DisplayLineInModeAndGain(bool encoder_active)
 
 static const char* UiDriver_GetAgcModeLabel()
 {
-	static const char* const labels[] = { "vLO", "LON", "SLO", "MED", "FAS", "OFF" };
-	return (agc_wdsp_conf.mode < 6) ? labels[agc_wdsp_conf.mode] : "???";
+    static const char* const labels[] = { "vLO", "LON", "SLO", "MED", "FAS", "OFF" };
+    return (agc_wdsp_conf.mode < 6) ? labels[agc_wdsp_conf.mode] : "???";
 }
 
 static void UiDriver_DisplayRfGain(bool encoder_active)
@@ -4392,25 +4397,25 @@ static void UiDriver_DisplayRfGain(bool encoder_active)
 	int32_t value;
 	if(ts.dmod_mode != DEMOD_FM) // NOT FM
 	{
-		label = UiDriver_GetAgcModeLabel();   // AGC time constant (changed by a long press of the encoder button while this box is selected)
-		value = AudioAgc_GetThresh();
+        label = UiDriver_GetAgcModeLabel();   // AGC time constant (changed by a long press of the encoder button while this box is selected)
+        value = AudioAgc_GetThresh();
 	}
 	else // use SQL for FM
 	{
 		label = "SQL";
 		value = ts.fm_sql_threshold;
 	}
-	if (ts.dmod_mode != DEMOD_FM && agc_wdsp_conf.thresh_auto)
-	{
-		// automatic threshold: show the value in use, "A" marks the automatic mode
-		// always 4 characters wide, otherwise the right aligned text does not overwrite the "A" of a previous longer text (e.g. "AA35")
-		snprintf(temp,5,"A%3ld",value);
-		color = encoder_active?Cyan:Grey;
-	}
-	else
-	{
-		snprintf(temp,5,"%4ld",value);   // 4 characters wide, so that it also overwrites a previous automatic ("A..") text
-	}
+    if (ts.dmod_mode != DEMOD_FM && agc_wdsp_conf.thresh_auto)
+    {
+        // automatic threshold: show the value in use, "A" marks the automatic mode
+        // always 4 characters wide, otherwise the right aligned text does not overwrite the "A" of a previous longer text (e.g. "AA35")
+        snprintf(temp,5,"A%3ld",value);
+        color = encoder_active?Cyan:Grey;
+    }
+    else
+    {
+        snprintf(temp,5,"%4ld",value);   // 4 characters wide, so that it also overwrites a previous automatic ("A..") text
+    }
 
 	UiDriver_EncoderDisplay(0,1,label, encoder_active, temp, color);
 
@@ -4440,18 +4445,18 @@ uint32_t UiDriver_GetNBColor()
 //*----------------------------------------------------------------------------
 static void UiDriver_DisplayNoiseBlanker(bool encoder_selected)
 {
-	// the box is orange (like a selected box) as long as the noise blanker is on (strength is always 1...MAX_NB_SETTING),
-	// otherwise it is grey. The value is white if the encoder is changing it (box selected) or the NB is active.
-	const bool nb_active = is_dsp_nb_active();
-	uint32_t color = (encoder_selected || nb_active)?White:Grey;
-	char temp[5];
+    // the box is orange (like a selected box) as long as the noise blanker is on (strength is always 1...MAX_NB_SETTING),
+    // otherwise it is grey. The value is white if the encoder is changing it (box selected) or the NB is active.
+    const bool nb_active = is_dsp_nb_active();
+    uint32_t color = (encoder_selected || nb_active)?White:Grey;
+    char temp[5];
 
-	if (encoder_selected || nb_active)
-	{
-		color = UiDriver_GetNBColor();
-	}
-	snprintf(temp,5,"%3ld",(long)ts.dsp.nb_setting);
-	UiDriver_EncoderDisplay(1,1,"NB", nb_active, temp, color);
+    if (encoder_selected || nb_active)
+    {
+        color = UiDriver_GetNBColor();
+    }
+    snprintf(temp,5,"%3ld",(long)ts.dsp.nb_setting);
+    UiDriver_EncoderDisplay(1,1,"NB", nb_active, temp, color);
 }
 
 #define NOTCH_DELTA_Y (2*ENC_ROW_H)
@@ -4967,7 +4972,7 @@ static void UiDriver_PowerDownCleanup(bool saveConfiguration)
 		UiConfiguration_SaveEepromValues();     // save EEPROM values
 	}
 
-	HAL_Delay(1500);
+    HAL_Delay(1500);
 }
 
 
@@ -4977,15 +4982,15 @@ static void UiDriver_PowerDownCleanup(bool saveConfiguration)
  */
 static void UiDriver_DisplayVoltage()
 {
-	// color of the voltage: yellow below 11.0V, green from 11.0V to 14.0V, red above 14.0V (voltage is in 10mV units)
-	uint32_t col = Green;
-	if (pwmt.voltage < 1100)
+    // color of the voltage: yellow below 11.0V, green from 11.0V to 14.0V, red above 14.0V (voltage is in 10mV units)
+    uint32_t col = Green;
+    if (pwmt.voltage < 1100)
 	{
-		col = Yellow;
+        col = Yellow;
 	}
-	else if (pwmt.voltage > 1400)
+    else if (pwmt.voltage > 1400)
 	{
-		col = Red;
+        col = Red;
 	}
 
 	static uint8_t voltage_blink = 0;
@@ -5000,8 +5005,8 @@ static void UiDriver_DisplayVoltage()
 		voltage_blink = 0;
 	}
 
-	// the "V" sits where it was drawn initially (see UiDriver_CreateVoltageDisplay), it has the color of the digits
-	UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,   "     V",  col,Black,0);
+    // the "V" sits where it was drawn initially (see UiDriver_CreateVoltageDisplay), it has the color of the digits
+    UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,   "     V",  col,Black,0);
 
 	char digits[6];
 	snprintf(digits,6,"%2ld.%02ld",pwmt.voltage/100,pwmt.voltage%100);
@@ -6233,7 +6238,7 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 
 	case DSP_SWITCH_OFF: // switch off everything
 		ts.dsp.active =  (ts.dsp.active & ~(DSP_NR_ENABLE|DSP_NOTCH_ENABLE|DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE));
-		ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
+        ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
 		break;
 	case DSP_SWITCH_NR:
 		ts.dsp.active =  DSP_NR_ENABLE | (ts.dsp.active & ~(DSP_NOTCH_ENABLE|DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE));
@@ -6241,7 +6246,7 @@ void UiDriver_UpdateDSPmode(uint8_t new_dsp_mode)
 		break;
 	case DSP_SWITCH_NOTCH:
 		ts.dsp.active =  DSP_NOTCH_ENABLE | (ts.dsp.active & ~(DSP_NR_ENABLE|DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE));
-		ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
+        ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
 		break;
 	case DSP_SWITCH_NR_AND_NOTCH:
 		ts.dsp.active =  DSP_NOTCH_ENABLE | DSP_NR_ENABLE | (ts.dsp.active & ~(DSP_MNOTCH_ENABLE|DSP_MPEAK_ENABLE));
@@ -6272,18 +6277,18 @@ static void UiAction_ToggleNoiseReduction()
 {
 	if(ts.dmod_mode != DEMOD_FM)	  // allow selection/change of DSP only if NOT in FM
 	{
-		if (ts.dsp.mode == DSP_SWITCH_OFF)
-		{
-			if (UiDriver_IsDspModePermitted(DSP_SWITCH_NR))
-			{
-				UiDriver_UpdateDSPmode(DSP_SWITCH_NR);
-			}
-		}
-		else
-		{
-			UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
-		}
-	}
+        if (ts.dsp.mode == DSP_SWITCH_OFF)
+        {
+            if (UiDriver_IsDspModePermitted(DSP_SWITCH_NR))
+            {
+                UiDriver_UpdateDSPmode(DSP_SWITCH_NR);
+            }
+        }
+        else
+        {
+            UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
+        }
+    }
 }
 
 /**
@@ -6295,40 +6300,40 @@ static void UiAction_ToggleNoiseReduction()
  */
 static void UiAction_ChangeToNextDspMode()
 {
-	if(ts.dmod_mode == DEMOD_CW)
-	{
-		if (ts.dsp.mode == DSP_SWITCH_PEAK_FILTER)
-		{
-			UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
-		}
-		else if (UiDriver_IsDspModePermitted(DSP_SWITCH_PEAK_FILTER))
-		{
-			UiDriver_UpdateDSPmode(DSP_SWITCH_PEAK_FILTER);
-		}
-	}
-	else if(ts.dmod_mode != DEMOD_FM)	  // allow selection/change of DSP only if NOT in FM
-	{
-		uint8_t new_mode;
-		switch (ts.dsp.mode)
-		{
-		case DSP_SWITCH_NR:
-			new_mode = DSP_SWITCH_NR_AND_NOTCH;
-			break;
-		case DSP_SWITCH_NR_AND_NOTCH:
-			new_mode = DSP_SWITCH_NR;
-			break;
-		case DSP_SWITCH_NOTCH:
-		case DSP_SWITCH_NOTCH_MANUAL:
-			new_mode = DSP_SWITCH_OFF;
-			break;
-		default: // off (or peak filter left over from CW)
-			new_mode = DSP_SWITCH_NOTCH;
-			break;
-		}
-		if (UiDriver_IsDspModePermitted(new_mode))
-		{
-			UiDriver_UpdateDSPmode(new_mode);
-		}
+    if(ts.dmod_mode == DEMOD_CW)
+    {
+        if (ts.dsp.mode == DSP_SWITCH_PEAK_FILTER)
+        {
+            UiDriver_UpdateDSPmode(DSP_SWITCH_OFF);
+        }
+        else if (UiDriver_IsDspModePermitted(DSP_SWITCH_PEAK_FILTER))
+        {
+            UiDriver_UpdateDSPmode(DSP_SWITCH_PEAK_FILTER);
+        }
+    }
+    else if(ts.dmod_mode != DEMOD_FM)	  // allow selection/change of DSP only if NOT in FM
+    {
+        uint8_t new_mode;
+        switch (ts.dsp.mode)
+        {
+        case DSP_SWITCH_NR:
+            new_mode = DSP_SWITCH_NR_AND_NOTCH;
+            break;
+        case DSP_SWITCH_NR_AND_NOTCH:
+            new_mode = DSP_SWITCH_NR;
+            break;
+        case DSP_SWITCH_NOTCH:
+        case DSP_SWITCH_NOTCH_MANUAL:
+            new_mode = DSP_SWITCH_OFF;
+            break;
+        default: // off (or peak filter left over from CW)
+            new_mode = DSP_SWITCH_NOTCH;
+            break;
+        }
+        if (UiDriver_IsDspModePermitted(new_mode))
+        {
+            UiDriver_UpdateDSPmode(new_mode);
+        }
 	}
 }
 
@@ -6374,41 +6379,41 @@ void UiAction_ChangeFrequencyToNextKhz()
 // center frequencies used by the F6 "default" button
 static const struct
 {
-	band_mode_t band_mode;
-	uint32_t freq;
+    band_mode_t band_mode;
+    uint32_t freq;
 } band_center_freq[] =
 {
-	{ BAND_MODE_160, 1840000 },
-	{ BAND_MODE_80,  3700000 },
-	{ BAND_MODE_60,  5354000 },
-	{ BAND_MODE_40,  7100000 },
-	{ BAND_MODE_30, 10100000 },
-	{ BAND_MODE_20, 14200000 },
-	{ BAND_MODE_17, 18100000 },
-	{ BAND_MODE_15, 21150000 },
-	{ BAND_MODE_12, 24890000 },
-	{ BAND_MODE_10, 28200000 },
-	{ BAND_MODE_6,  50100000 },
+    { BAND_MODE_160, 1840000 },
+    { BAND_MODE_80,  3700000 },
+    { BAND_MODE_60,  5354000 },
+    { BAND_MODE_40,  7100000 },
+    { BAND_MODE_30, 10100000 },
+    { BAND_MODE_20, 14200000 },
+    { BAND_MODE_17, 18100000 },
+    { BAND_MODE_15, 21150000 },
+    { BAND_MODE_12, 24890000 },
+    { BAND_MODE_10, 28200000 },
+    { BAND_MODE_6,  50100000 },
 };
 
 // start frequencies of the CW sub bands used by the F6 "default" button in CW mode
 static const struct
 {
-	band_mode_t band_mode;
-	uint32_t freq;
+    band_mode_t band_mode;
+    uint32_t freq;
 } band_start_freq_cw[] =
 {
-	{ BAND_MODE_160, 1810000 },
-	{ BAND_MODE_80,  3500000 },
-	{ BAND_MODE_60,  5351500 },
-	{ BAND_MODE_40,  7000000 },
-	{ BAND_MODE_30, 10100000 },
-	{ BAND_MODE_20, 14000000 },
-	{ BAND_MODE_17, 18068000 },
-	{ BAND_MODE_15, 21000000 },
-	{ BAND_MODE_12, 24890000 },
-	{ BAND_MODE_10, 28000000 },
-	{ BAND_MODE_6,  50000000 },
+    { BAND_MODE_160, 1810000 },
+    { BAND_MODE_80,  3500000 },
+    { BAND_MODE_60,  5351500 },
+    { BAND_MODE_40,  7000000 },
+    { BAND_MODE_30, 10100000 },
+    { BAND_MODE_20, 14000000 },
+    { BAND_MODE_17, 18068000 },
+    { BAND_MODE_15, 21000000 },
+    { BAND_MODE_12, 24890000 },
+    { BAND_MODE_10, 28000000 },
+    { BAND_MODE_6,  50000000 },
 };
 
 /**
@@ -6416,33 +6421,49 @@ static const struct
  */
 static void UiAction_SetDefaultStepAndBandFrequency()
 {
-	if (ts.txrx_mode == TRX_MODE_RX)
-	{
-		df.selected_idx = T_STEP_100HZ_IDX;
-		df.tuning_step = tune_steps[df.selected_idx];
-		if (ts.tune_step != STEP_PRESS_OFF)
-		{
-			ts.tune_step_idx_holder = df.selected_idx;	// do not restore the old step on button release
-		}
-		UiDriver_DisplayFreqStepSize();
+    if (ts.txrx_mode == TRX_MODE_RX)
+    {
+        df.selected_idx = T_STEP_100HZ_IDX;
+        df.tuning_step = tune_steps[df.selected_idx];
+        if (ts.tune_step != STEP_PRESS_OFF)
+        {
+            ts.tune_step_idx_holder = df.selected_idx;	// do not restore the old step on button release
+        }
+        UiDriver_DisplayFreqStepSize();
 
-		if (ts.xverter_mode == false)
-		{
-			// CW: start of the CW part of the band, all other modes: center of the band
-			const bool cw = (ts.dmod_mode == DEMOD_CW);
-			const uint32_t num = cw ? sizeof(band_start_freq_cw)/sizeof(*band_start_freq_cw) : sizeof(band_center_freq)/sizeof(*band_center_freq);
-			for (uint32_t idx = 0; idx < num; idx++)
-			{
-				const band_mode_t bm = cw ? band_start_freq_cw[idx].band_mode : band_center_freq[idx].band_mode;
-				if (bm == ts.band->band_mode)
-				{
-					df.tune_new = cw ? band_start_freq_cw[idx].freq : band_center_freq[idx].freq;
-					UiDriver_FrequencyUpdateLOandDisplay(true);
-					break;
-				}
-			}
-		}
-	}
+        if (ts.xverter_mode == false)
+        {
+            // CW: start of the CW part of the band, all other modes: center of the band
+            const bool cw = (ts.dmod_mode == DEMOD_CW);
+            // in the "CW RX" display offset modes the displayed frequency differs from the dial frequency by the sidetone,
+            // the table values are meant as displayed frequencies
+            int32_t cw_display_offset = 0;
+            if (cw)
+            {
+                switch(ts.cw_offset_mode)
+                {
+                case CW_OFFSET_LSB_RX:
+                case CW_OFFSET_USB_RX:
+                case CW_OFFSET_AUTO_RX:
+                    cw_display_offset = ts.cw_lsb ? (int32_t)ts.cw_sidetone_freq : -(int32_t)ts.cw_sidetone_freq;
+                    break;
+                default:
+                    break;
+                }
+            }
+            const uint32_t num = cw ? sizeof(band_start_freq_cw)/sizeof(*band_start_freq_cw) : sizeof(band_center_freq)/sizeof(*band_center_freq);
+            for (uint32_t idx = 0; idx < num; idx++)
+            {
+                const band_mode_t bm = cw ? band_start_freq_cw[idx].band_mode : band_center_freq[idx].band_mode;
+                if (bm == ts.band->band_mode)
+                {
+                    df.tune_new = cw ? band_start_freq_cw[idx].freq + cw_display_offset : band_center_freq[idx].freq;
+                    UiDriver_FrequencyUpdateLOandDisplay(true);
+                    break;
+                }
+            }
+        }
+    }
 }
 
 #endif // UI_BRD_OVI40
@@ -6515,7 +6536,7 @@ static void UiAction_SaveConfigurationToMemory()
 	{
 		UiDriver_DisplayMessageStart();
 		UiDriver_SaveConfiguration();
-		HAL_Delay(1500);
+        HAL_Delay(1500);
         UiDriver_DisplayMessageStop();
 
 		ts.menu_var_changed = 0;                    // clear "EEPROM SAVE IS NECESSARY" indicators
@@ -6666,10 +6687,10 @@ static void UiAction_ChangeTuningStepUpOrDown()
  */
 static void UiAction_ToggleTuningStep10kHz100Hz()
 {
-	// any step other than 100 Hz -> 100 Hz first, from 100 Hz -> 10 kHz
-	df.selected_idx = (df.selected_idx == T_STEP_100HZ_IDX) ? T_STEP_10KHZ_IDX : T_STEP_100HZ_IDX;
-	df.tuning_step = tune_steps[df.selected_idx];
-	UiDriver_DisplayFreqStepSize();
+    // any step other than 100 Hz -> 100 Hz first, from 100 Hz -> 10 kHz
+    df.selected_idx = (df.selected_idx == T_STEP_100HZ_IDX) ? T_STEP_10KHZ_IDX : T_STEP_100HZ_IDX;
+    df.tuning_step = tune_steps[df.selected_idx];
+    UiDriver_DisplayFreqStepSize();
 }
 
 static void UiAction_ToggleTxDisable()
@@ -6721,30 +6742,30 @@ static void UiAction_ChangeRxFilterOrFmToneBurst()
  */
 static void UiAction_ToggleNoiseblanker()
 {
-	if (ts.enc_two_mode == ENC_TWO_MODE_RF_GAIN && ts.dmod_mode != DEMOD_FM)
-	{
-		agc_wdsp_conf.mode = (agc_wdsp_conf.mode >= 4) ? 0 : (agc_wdsp_conf.mode + 1);   // vLO ... FAS; AGC OFF only via the menu (the CW decoder and the AGC box depend on a working AGC)
-		agc_wdsp_conf.switch_mode = 1; // set flag, so that mode switching really takes place in AGC_prep
-		AudioDriver_AgcWdsp_Set();
-	}
-	else if (ts.enc_two_mode == ENC_TWO_MODE_BASS_GAIN || ts.enc_two_mode == ENC_TWO_MODE_TREBLE_GAIN)
-	{
-		// the NB box is hidden by the BAS/TRB boxes: jump to the NB box and make sure the NB is on
-		ts.enc_two_mode = ENC_TWO_MODE_SIG_PROC;
-		ts.dsp.active |= DSP_NB_ENABLE;
-		if (ts.dsp.nb_setting < 1)
-		{
-			ts.dsp.nb_setting = 1;
-		}
-	}
-	else
-	{
-		ts.dsp.active ^= DSP_NB_ENABLE;	// noise blanker on / off
-		if (ts.dsp.nb_setting < 1)
-		{
-			ts.dsp.nb_setting = 1;      // an enabled noise blanker always has a strength of 1 ... MAX_NB_SETTING
-		}
-	}
+    if (ts.enc_two_mode == ENC_TWO_MODE_RF_GAIN && ts.dmod_mode != DEMOD_FM)
+    {
+        agc_wdsp_conf.mode = (agc_wdsp_conf.mode >= 4) ? 0 : (agc_wdsp_conf.mode + 1);   // vLO ... FAS; AGC OFF only via the menu (the CW decoder and the AGC box depend on a working AGC)
+        agc_wdsp_conf.switch_mode = 1; // set flag, so that mode switching really takes place in AGC_prep
+        AudioDriver_AgcWdsp_Set();
+    }
+    else if (ts.enc_two_mode == ENC_TWO_MODE_BASS_GAIN || ts.enc_two_mode == ENC_TWO_MODE_TREBLE_GAIN)
+    {
+        // the NB box is hidden by the BAS/TRB boxes: jump to the NB box and make sure the NB is on
+        ts.enc_two_mode = ENC_TWO_MODE_SIG_PROC;
+        ts.dsp.active |= DSP_NB_ENABLE;
+        if (ts.dsp.nb_setting < 1)
+        {
+            ts.dsp.nb_setting = 1;
+        }
+    }
+    else
+    {
+        ts.dsp.active ^= DSP_NB_ENABLE;	// noise blanker on / off
+        if (ts.dsp.nb_setting < 1)
+        {
+            ts.dsp.nb_setting = 1;      // an enabled noise blanker always has a strength of 1 ... MAX_NB_SETTING
+        }
+    }
 	UiDriver_DisplayEncoderTwoMode();
 }
 
@@ -6920,8 +6941,8 @@ static void UiAction_ToggleMenuMode()
 			UiDriver_DrawFButtonLabel(3,"NEXT",Yellow);
 			UiDriver_DrawFButtonLabel(4,"DEFLT",Yellow);
 #ifdef UI_BRD_OVI40
-			// the supply voltage box doubles as label of the 6th button, which folds / unfolds the menu groups
-			UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,"(UN)FOLD",Yellow,Black,0);
+            // the supply voltage box doubles as label of the 6th button, which folds / unfolds the menu groups
+            UiLcdHy28_PrintTextCentered (ts.Layout->PWR_IND.x - 16,ts.Layout->PWR_IND.y,ts.Layout->LEFTBOXES_IND.w,"UN/FOLD",Yellow,Black,0);   // 2 characters to the left, otherwise the last character is cut off
 #endif
 			//
 			//
@@ -6937,13 +6958,14 @@ static void UiAction_ToggleMenuMode()
 		else	 	// already in menu mode - we now exit
 		{
 			ts.menu_mode = false;
-			UiMenu_CollapseAllGroups();		// next menu entry starts with all groups hidden
+            UiMenu_CollapseAllGroups();		// next menu entry starts with all groups hidden
 			filter_path_change = ts.encoder3state;
 			UiDriver_DisplayFilter();
 			UiSpectrum_Init();			// init spectrum scope
 #ifdef UI_BRD_OVI40
-			UiDriver_CreateVoltageDisplay();	// restore the voltage box (the label of the 6th button is overwritten)
-			UiDriver_DisplayVoltage();
+            UiLcdHy28_DrawFullRect(ts.Layout->PWR_IND.x - 16,ts.Layout->PWR_IND.y,16,16,Black);	// the label starts 2 characters left of the voltage box
+            UiDriver_CreateVoltageDisplay();	// restore the voltage box (the label of the 6th button is overwritten)
+            UiDriver_DisplayVoltage();
 #endif
 
 			// Restore encoder displays to previous modes
@@ -7188,7 +7210,7 @@ static const keyaction_descr_t keyactions_normal[] =
 		{ BUTTON_F4_PRESSED, 	UiAction_ToggleVfoAB, 						UiAction_CopyVfoAB },
 		{ BUTTON_F5_PRESSED, 	UiAction_ToggleTuneMode,					UiAction_ToggleTxDisable },
 		{ BUTTON_G1_PRESSED, 	UiAction_ChangeDemodMode,					UiAction_ChangeDemodModeToAlternativeMode },
-		{ BUTTON_G2_PRESSED, 	UiAction_ToggleNoiseReduction,				UiAction_ChangeToNextDspMode },
+        { BUTTON_G2_PRESSED, 	UiAction_ToggleNoiseReduction,				UiAction_ChangeToNextDspMode },
 		{ BUTTON_G3_PRESSED, 	UiAction_ChangePowerLevel,					KEYACTION_NOP },
 		{ BUTTON_G4_PRESSED, 	UiAction_ChangeFilterBW,					UiAction_ChangeRxFilterOrFmToneBurst },
 		{ BUTTON_M1_PRESSED, 	UiDriver_ChangeEncoderOneMode,				UiAction_ToggleKeyerMode },
@@ -7198,10 +7220,10 @@ static const keyaction_descr_t keyactions_normal[] =
 		{ BUTTON_STEPP_PRESSED, UiAction_ChangeTuningStepUpOrDown,			UiAction_StepPlusHold },
 		{ BUTTON_BNDM_PRESSED, 	UiAction_ChangeBandDownOrUp,				UiAction_BandMinusHold },
 		{ BUTTON_BNDP_PRESSED,  UiAction_ChangeBandUpOrDown,				UiAction_BandPlusHold },
-		{ BUTTON_PWR_PRESSED, UiAction_ToggleTuningStep10kHz100Hz,			UiAction_PowerHold },
+        { BUTTON_PWR_PRESSED, UiAction_ToggleTuningStep10kHz100Hz,			UiAction_PowerHold },
 #ifdef UI_BRD_OVI40
-		// the physical 6th button of the OVI40 reports E4 (F6 / L1 are not connected)
-		{ BUTTON_E4_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
+        // the physical 6th button of the OVI40 reports E4 (F6 / L1 are not connected)
+        { BUTTON_E4_PRESSED, 	UiAction_SetDefaultStepAndBandFrequency,	KEYACTION_NOP },
 #endif
 };
 
@@ -7211,7 +7233,7 @@ static const keyaction_descr_t keyactions_menu[] =
 		{ BUTTON_F3_PRESSED, 	UiAction_MenuRenderNextScreen, 		UiMenu_RenderLastScreen },
 		{ BUTTON_F4_PRESSED, 	UiAction_MenuSetDefaultValue,				KEYACTION_NOP },
 #ifdef UI_BRD_OVI40
-		{ BUTTON_E4_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
+        { BUTTON_E4_PRESSED, 	UiMenu_ToggleGroupAtCursor,				KEYACTION_NOP },
 #endif
 };
 
@@ -7626,25 +7648,26 @@ void UiDriver_TaskHandler_MainTasks()
 		switch(drv_state)
 		{
 		case STATE_S_METER:
-			// leave an encoder two function that has nothing to adjust any more
-			// (automatic AGC threshold switched on in the menu, NR switched off, ...)
-			if (ts.menu_mode == false && UiDriver_IsApplicableEncoderTwoMode(ts.enc_two_mode) == false)
-			{
-				ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
-				UiDriver_DisplayEncoderTwoMode();
-			}
-			// automatic AGC threshold, every 0.5 seconds
-			if (UiDriver_TimerExpireAndRewind(SCTimer_AGCAUTO,now,50))
-			{
-				if (AudioAgc_AutoThresholdUpdate())
-				{
-					AudioDriver_AgcWdsp_Set();
-					if (ts.menu_mode == false)
-					{
-						UiDriver_DisplayRfGain(ts.enc_two_mode == ENC_TWO_MODE_RF_GAIN);
-					}
-				}
-			}
+            CwDecode_LedCheck();	// red LED of the CW decoder must not stay on after leaving CW
+            // leave an encoder two function that has nothing to adjust any more
+            // (automatic AGC threshold switched on in the menu, NR switched off, ...)
+            if (ts.menu_mode == false && UiDriver_IsApplicableEncoderTwoMode(ts.enc_two_mode) == false)
+            {
+                ts.enc_two_mode = UiDriver_EncoderTwoDefaultMode();
+                UiDriver_DisplayEncoderTwoMode();
+            }
+            // automatic AGC threshold, every 0.5 seconds
+            if (UiDriver_TimerExpireAndRewind(SCTimer_AGCAUTO,now,50))
+            {
+                if (AudioAgc_AutoThresholdUpdate())
+                {
+                    AudioDriver_AgcWdsp_Set();
+                    if (ts.menu_mode == false)
+                    {
+                        UiDriver_DisplayRfGain(ts.enc_two_mode == ENC_TWO_MODE_RF_GAIN);
+                    }
+                }
+            }
 		    // we update all the meters (either TX or RX) no more than 25 times a second
 			if (UiDriver_TimerExpireAndRewind(SCTimer_SMETER,now,4))
 			{
@@ -7665,7 +7688,7 @@ void UiDriver_TaskHandler_MainTasks()
 
 			if (UiDriver_TimerExpireAndRewind(SCTimer_VOLTAGE,now,8))
 			{
-				if (UiDriver_HandleVoltage() && ts.menu_mode == false)	// in menu mode the box shows the label of the 6th button
+                if (UiDriver_HandleVoltage() && ts.menu_mode == false)	// in menu mode the box shows the label of the 6th button
 				{
 					UiDriver_DisplayVoltage();
 				}

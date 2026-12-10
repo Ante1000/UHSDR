@@ -81,6 +81,7 @@ void CwDecode_Filter_Set()
 #define CW_AUTO_LEVEL_ALPHA        0.5      // smoothing of the signal level (per decoder block)
 #define CW_AUTO_NOISE_RATE         0.01     // relative step of the noise tracker per decoder block
 #define CW_AUTO_NOISE_QUANTILE     0.3      // the noise tracker follows the 30% quantile of the signal level
+static bool cw_led_driven = false;   // true while the red LED shows the state of the decoder
 #define CW_DECODER_ALLOW_3_GOERTZELS 0   // old experimental detector (ignores the signal threshold), permanently off
 #define CW_AUTO_NOISE_FACTOR       5.0      // threshold is at least this multiple of the noise level
 #define CW_AUTO_PEAK_FRACTION      0.35     // and at least this fraction of the (decaying) peak level
@@ -262,20 +263,20 @@ static void CW_Decode_exe(void)
 #endif
 
 
-	// effective fixed threshold, in "Auto" mode the default value is used where a fixed number is needed
-	const uint32_t thresh_eff = (cw_decoder_config.thresh == CW_DECODER_THRESH_AUTO)? CW_DECODER_THRESH_DEFAULT : cw_decoder_config.thresh;
+    // effective fixed threshold, in "Auto" mode the default value is used where a fixed number is needed
+    const uint32_t thresh_eff = (cw_decoder_config.thresh == CW_DECODER_THRESH_AUTO)? CW_DECODER_THRESH_DEFAULT : cw_decoder_config.thresh;
 
 	// 4b.) automatic threshold correction
-	if(CW_DECODER_ALLOW_3_GOERTZELS && cw_decoder_config.use_3_goertzels)
+    if(CW_DECODER_ALLOW_3_GOERTZELS && cw_decoder_config.use_3_goertzels)
 	{
 	CW_mag = siglevel;
 	CW_env = decayavg(CW_env, CW_mag, (CW_mag > CW_env)?
 			//				(CW_ONE_BIT_SAMPLE_COUNT / 4) : (CW_ONE_BIT_SAMPLE_COUNT * 16));
-				(thresh_eff /1000 / 4) : (thresh_eff /1000 * 16));
+                (thresh_eff /1000 / 4) : (thresh_eff /1000 * 16));
 
 	CW_noise = decayavg(CW_noise, CW_mag, (CW_mag < CW_noise)?
 			//(CW_ONE_BIT_SAMPLE_COUNT / 4) : (CW_ONE_BIT_SAMPLE_COUNT * 48));
-			(thresh_eff /1000 / 4) : (thresh_eff /1000 * 48));
+            (thresh_eff /1000 / 4) : (thresh_eff /1000 * 48));
 
 	CW_clipped = CW_mag > CW_env? CW_env: CW_mag;
 
@@ -304,65 +305,65 @@ static void CW_Decode_exe(void)
 
 	// noise cancel requires at least two consecutive samples to be
 	// of same (changed state) to accept change (i.e. a single sample change is ignored).
-	else if (cw_decoder_config.thresh == CW_DECODER_THRESH_AUTO)
-	{
-		// Automatic threshold (menu: Signal threshold = Auto):
-		// the signal level is smoothed, the noise level is estimated by a slow quantile tracker (30% quantile,
-		// which is not much influenced by the keyed signal itself) and the signal peak by a fast attack / slow decay
-		// tracker. All values are long term averages, not instantaneous values.
-		// The threshold is the larger of
-		//   - AUTO_NOISE_FACTOR times the noise level (never trigger on noise only)
-		//   - AUTO_PEAK_FRACTION of the peak level (follow strong signals)
-		// A signal is "on" above the threshold and "off" below 75% of the threshold (hysteresis).
-		if (cw_auto_active == false)
-		{
-			cw_auto_level = cw_auto_noise = cw_auto_peak = magnitudeSquared;
-			cw_auto_active = true;
-		}
+    else if (cw_decoder_config.thresh == CW_DECODER_THRESH_AUTO)
+    {
+        // Automatic threshold (menu: Signal threshold = Auto):
+        // the signal level is smoothed, the noise level is estimated by a slow quantile tracker (30% quantile,
+        // which is not much influenced by the keyed signal itself) and the signal peak by a fast attack / slow decay
+        // tracker. All values are long term averages, not instantaneous values.
+        // The threshold is the larger of
+        //   - AUTO_NOISE_FACTOR times the noise level (never trigger on noise only)
+        //   - AUTO_PEAK_FRACTION of the peak level (follow strong signals)
+        // A signal is "on" above the threshold and "off" below 75% of the threshold (hysteresis).
+        if (cw_auto_active == false)
+        {
+            cw_auto_level = cw_auto_noise = cw_auto_peak = magnitudeSquared;
+            cw_auto_active = true;
+        }
 
-		cw_auto_level += CW_AUTO_LEVEL_ALPHA * (magnitudeSquared - cw_auto_level);
+        cw_auto_level += CW_AUTO_LEVEL_ALPHA * (magnitudeSquared - cw_auto_level);
 
-		if (cw_auto_level > cw_auto_noise)
-		{
-			// while a mark is being received the noise estimate must not rise, otherwise long dashes / dense
-			// keying pull the noise level up to the signal level and the signal is lost (simulation: up to 75 % wrong)
-			if (cw_state == false)
-			{
-				cw_auto_noise *= (1.0 + CW_AUTO_NOISE_RATE * CW_AUTO_NOISE_QUANTILE);
-			}
-		}
-		else
-		{
-			cw_auto_noise *= (1.0 - CW_AUTO_NOISE_RATE * (1.0 - CW_AUTO_NOISE_QUANTILE));
-		}
-		if (cw_auto_noise < CW_AUTO_NOISE_MIN)
-		{
-			cw_auto_noise = CW_AUTO_NOISE_MIN;
-		}
+        if (cw_auto_level > cw_auto_noise)
+        {
+            // while a mark is being received the noise estimate must not rise, otherwise long dashes / dense
+            // keying pull the noise level up to the signal level and the signal is lost (simulation: up to 75 % wrong)
+            if (cw_state == false)
+            {
+                cw_auto_noise *= (1.0 + CW_AUTO_NOISE_RATE * CW_AUTO_NOISE_QUANTILE);
+            }
+        }
+        else
+        {
+            cw_auto_noise *= (1.0 - CW_AUTO_NOISE_RATE * (1.0 - CW_AUTO_NOISE_QUANTILE));
+        }
+        if (cw_auto_noise < CW_AUTO_NOISE_MIN)
+        {
+            cw_auto_noise = CW_AUTO_NOISE_MIN;
+        }
 
-		const float32_t seconds_to_samples = ONE_SECOND;
-		if (cw_auto_level > cw_auto_peak)
-		{
-			cw_auto_peak += (cw_auto_level - cw_auto_peak) / fmaxf(0.05 * seconds_to_samples, 1.5);
-		}
-		else
-		{
-			cw_auto_peak += (cw_auto_level - cw_auto_peak) / (1.0 * seconds_to_samples);   // 1 s: follows a weaker new signal within 1-2 s (3 s needed ~3 s in the simulation)
-		}
+        const float32_t seconds_to_samples = ONE_SECOND;
+        if (cw_auto_level > cw_auto_peak)
+        {
+            cw_auto_peak += (cw_auto_level - cw_auto_peak) / fmaxf(0.05 * seconds_to_samples, 1.5);
+        }
+        else
+        {
+            cw_auto_peak += (cw_auto_level - cw_auto_peak) / (1.0 * seconds_to_samples);   // 1 s: follows a weaker new signal within 1-2 s (3 s needed ~3 s in the simulation)
+        }
 
-		float32_t auto_thresh = CW_AUTO_NOISE_FACTOR * cw_auto_noise;
-		if (CW_AUTO_PEAK_FRACTION * cw_auto_peak > auto_thresh)
-		{
-			auto_thresh = CW_AUTO_PEAK_FRACTION * cw_auto_peak;
-		}
+        float32_t auto_thresh = CW_AUTO_NOISE_FACTOR * cw_auto_noise;
+        if (CW_AUTO_PEAK_FRACTION * cw_auto_peak > auto_thresh)
+        {
+            auto_thresh = CW_AUTO_PEAK_FRACTION * cw_auto_peak;
+        }
 
-		newstate = cw_state ? (cw_auto_level > 0.75 * auto_thresh) : (cw_auto_level > auto_thresh);
-		siglevel = cw_auto_level;
-		old_siglevel = magnitudeSquared;
-	}
+        newstate = cw_state ? (cw_auto_level > 0.75 * auto_thresh) : (cw_auto_level > auto_thresh);
+        siglevel = cw_auto_level;
+        old_siglevel = magnitudeSquared;
+    }
 	else
 	{
-		cw_auto_active = false;    // re-initialize the automatic threshold if it is selected again
+        cw_auto_active = false;    // re-initialize the automatic threshold if it is selected again
 		siglevel = siglevel * SIGNAL_TAU + ONEM_SIGNAL_TAU * old_siglevel;
 		old_siglevel = magnitudeSquared;
 		newstate = (siglevel >= cw_decoder_config.thresh);
@@ -393,6 +394,7 @@ static void CW_Decode_exe(void)
 	if(cw_decoder_config.show_CW_LED == true && ts.cw_decoder_enable && ts.dmod_mode == DEMOD_CW)
 		{
 			Board_RedLed(cw_state == true? LED_STATE_ON : LED_STATE_OFF);
+            cw_led_driven = true;
 		}
 
 	//    6.) fill into circular buffer
@@ -450,6 +452,21 @@ static void CW_Decode_exe(void)
 	{	// just to ensure that during RX/TX switching the red LED remains lit in TX_mode
 		Board_RedLed(LED_STATE_ON);
 	}
+}
+
+/**
+ * @brief Switches the red LED off if the CW decoder has lit it and the decoder is not active any more
+ *        (mode or band change to a non-CW mode, decoder or LED switched off). To be called regularly from the UI.
+ */
+void CwDecode_LedCheck()
+{
+    const bool led_wanted = cw_decoder_config.show_CW_LED == true && ts.cw_decoder_enable && ts.dmod_mode == DEMOD_CW;
+
+    if (cw_led_driven == true && led_wanted == false && ts.txrx_mode == TRX_MODE_RX)
+    {
+        Board_RedLed(LED_STATE_OFF);
+        cw_led_driven = false;
+    }
 }
 
 void CwDecode_RxProcessor(float32_t * const src, int16_t blockSize)

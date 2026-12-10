@@ -1844,14 +1844,14 @@ void UiSpectrum_InitCwSnapDisplay (bool visible)
 
 static void UiSpectrum_CwSnapErase()
 {
-	if (cw_snap_visible)
+    if (cw_snap_visible)
 	{
-		UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + cw_snap_old_delta_p + 1,
-				ts.Layout->SNAP_CARRIER.y,
-				6,
-				LCD_DIR_VERTICAL,
-				Black);
-		cw_snap_visible = false;
+        UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + cw_snap_old_delta_p + 1,
+                ts.Layout->SNAP_CARRIER.y,
+                6,
+                LCD_DIR_VERTICAL,
+                Black);
+        cw_snap_visible = false;
 	}
 }
 
@@ -1860,54 +1860,54 @@ static void UiSpectrum_CwSnapErase()
  */
 void UiSpectrum_CwSnapTimeoutCheck()
 {
-	if (cw_snap_visible && (ts.sysclock - cw_snap_last_update) > CW_SNAP_HIDE_TICKS)
+    if (cw_snap_visible && (ts.sysclock - cw_snap_last_update) > CW_SNAP_HIDE_TICKS)
 	{
-		UiSpectrum_CwSnapErase();
+        UiSpectrum_CwSnapErase();
 	}
 }
 
 void UiSpectrum_CwSnapDisplay (float32_t delta)
 {
-	if(delta > CW_SNAP_MAX_DELTA)
-	{
-		delta = CW_SNAP_MAX_DELTA;
-	}
-	else if(delta < -CW_SNAP_MAX_DELTA)
-	{
-		delta = -CW_SNAP_MAX_DELTA;
-	}
+    if(delta > CW_SNAP_MAX_DELTA)
+    {
+        delta = CW_SNAP_MAX_DELTA;
+    }
+    else if(delta < -CW_SNAP_MAX_DELTA)
+    {
+        delta = -CW_SNAP_MAX_DELTA;
+    }
 
-	if (cw_snap_visible == false)
-	{
-		// a new signal after a pause: start with the new value, not with the old one
-		cw_snap_old_delta = delta;
-	}
-	else
-	{
-		cw_snap_old_delta = (1.0 - CW_SNAP_ALPHA) * delta + CW_SNAP_ALPHA * cw_snap_old_delta;
-	}
-	cw_snap_last_update = ts.sysclock;
+    if (cw_snap_visible == false)
+    {
+        // a new signal after a pause: start with the new value, not with the old one
+        cw_snap_old_delta = delta;
+    }
+    else
+    {
+        cw_snap_old_delta = (1.0 - CW_SNAP_ALPHA) * delta + CW_SNAP_ALPHA * cw_snap_old_delta;
+    }
+    cw_snap_last_update = ts.sysclock;
 
-	int delta_p = (int)(0.5 + (cw_snap_old_delta / CW_SNAP_HZ_PER_PIXEL));
+    int delta_p = (int)(0.5 + (cw_snap_old_delta / CW_SNAP_HZ_PER_PIXEL));
 
-	if(delta_p != cw_snap_old_delta_p || cw_snap_visible == false)
+    if(delta_p != cw_snap_old_delta_p || cw_snap_visible == false)
 	{
-		if (cw_snap_visible)
-		{
-			UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + cw_snap_old_delta_p + 1,
-					ts.Layout->SNAP_CARRIER.y,
-					6,
-					LCD_DIR_VERTICAL,
-					Black);
-		}
+        if (cw_snap_visible)
+        {
+            UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + cw_snap_old_delta_p + 1,
+                    ts.Layout->SNAP_CARRIER.y,
+                    6,
+                    LCD_DIR_VERTICAL,
+                    Black);
+        }
 
-		UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + delta_p + 1,
-				ts.Layout->SNAP_CARRIER.y,
-				6,
-				LCD_DIR_VERTICAL,
-				Yellow);
-		cw_snap_old_delta_p = delta_p;
-		cw_snap_visible = true;
+        UiLcdHy28_DrawStraightLineDouble( ts.Layout->SNAP_CARRIER.x + delta_p + 1,
+                ts.Layout->SNAP_CARRIER.y,
+                6,
+                LCD_DIR_VERTICAL,
+                Yellow);
+        cw_snap_old_delta_p = delta_p;
+        cw_snap_visible = true;
 	}
 }
 
@@ -1922,10 +1922,10 @@ void UiSpectrum_CalculateSnap(float32_t Lbin, float32_t Ubin, int posbin, float3
 	// DIGIMODE -> BPSK
 	// DD4WH, Jan 2018
 	//
-	if(ts.dmod_mode == DEMOD_CW || (ts.dmod_mode == DEMOD_AM || ts.dmod_mode == DEMOD_SAM || (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_BPSK)))
-		// in CW mode the presence of a signal is decided below from the spectrum itself (clear peak in the passband).
-		// The CW decoder flag (ads.CW_signal) must not be used here: it comes from a single Goertzel filter on the sidetone
-		// frequency (only about +-60..100 Hz wide), so with it the indicator could never show a larger detuning.
+    if(ts.dmod_mode == DEMOD_CW || (ts.dmod_mode == DEMOD_AM || ts.dmod_mode == DEMOD_SAM || (ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_BPSK)))
+        // in CW mode the presence of a signal is decided below from the spectrum itself (clear peak in the passband).
+        // The CW decoder flag (ads.CW_signal) must not be used here: it comes from a single Goertzel filter on the sidetone
+        // frequency (only about +-60..100 Hz wide), so with it the indicator could never show a larger detuning.
 	{
 	    static float32_t freq_old = 10000000.0;
 	    float32_t help_freq = df.tune_old;
@@ -1950,7 +1950,8 @@ void UiSpectrum_CalculateSnap(float32_t Lbin, float32_t Ubin, int posbin, float3
 	        }
 	    }
 
-    // CW: only continue if the peak clearly stands out of the noise in the filter passband
+    // CW: only evaluate and display if the peak clearly stands out of the noise in the filter passband
+    bool peak_ok = true;
     if (ts.dmod_mode == DEMOD_CW)
     {
         float32_t sum_others = 0.0;
@@ -1965,82 +1966,85 @@ void UiSpectrum_CalculateSnap(float32_t Lbin, float32_t Ubin, int posbin, float3
         }
         if (count_others > 0 && maximum < CW_SNAP_MIN_PEAK_RATIO * (sum_others / count_others))
         {
-            return;
+            peak_ok = false;
         }
     }
 
-// 3. first frequency carrier offset calculation
-    // ok, we have found the maximum, now save first delta frequency
-//    delta1 = (maxbin - (float32_t)posbin) * bin_BW;
-    delta1 = ((maxbin + 1.0) - (float32_t)posbin) * bin_BW;
-
-// 4. second frequency carrier offset calculation
-
-    if(maxbin < 1.0)
+    if (peak_ok)
     {
-    	maxbin = 1.0;
-    }
-    float32_t bin1 = sd.FFT_Samples[(int)maxbin-1];
-    float32_t bin2 = sd.FFT_Samples[(int)maxbin];
-    float32_t bin3 = sd.FFT_Samples[(int)maxbin+1];
+    // 3. first frequency carrier offset calculation
+        // ok, we have found the maximum, now save first delta frequency
+    //    delta1 = (maxbin - (float32_t)posbin) * bin_BW;
+        delta1 = ((maxbin + 1.0) - (float32_t)posbin) * bin_BW;
 
-    if (bin1+bin2+bin3 == 0.0) bin1= 0.00000001; // prevent divide by 0
+    // 4. second frequency carrier offset calculation
 
-    // estimate frequency of carrier by three-point-interpolation of bins around maxbin
-    // formula by (Jacobsen & Kootsookos 2007) equation (4) P=1.36 for Hanning window FFT function
+        if(maxbin < 1.0)
+        {
+            maxbin = 1.0;
+        }
+        float32_t bin1 = sd.FFT_Samples[(int)maxbin-1];
+        float32_t bin2 = sd.FFT_Samples[(int)maxbin];
+        float32_t bin3 = sd.FFT_Samples[(int)maxbin+1];
 
-//    delta2 = (bin_BW * (1.75 * (bin3 - bin1)) / (bin1 + bin2 + bin3));
-    delta2 = (bin_BW * (1.36 * (bin3 - bin1)) / (bin1 + bin2 + bin3));
-    if(delta2 > bin_BW) delta2 = 0.0;
-    delta = delta1 + delta2;
+        if (bin1+bin2+bin3 == 0.0) bin1= 0.00000001; // prevent divide by 0
 
-    if(ts.dmod_mode == DEMOD_CW)
-    { // only add offset, if in CW mode, not in AM/SAM etc.
-        const float32_t cw_offset = (ts.cw_lsb?1.0:-1.0)*(float32_t)ts.cw_sidetone_freq;
-        delta = delta + cw_offset;
-    }
+        // estimate frequency of carrier by three-point-interpolation of bins around maxbin
+        // formula by (Jacobsen & Kootsookos 2007) equation (4) P=1.36 for Hanning window FFT function
 
-    if(ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_BPSK)
-    {
-    	if(ts.digi_lsb)
-    	{
-    		delta = delta + PSK_OFFSET; //
-    	}
-    	else
-    	{
-    		delta = delta - PSK_OFFSET; //
-    	}
-    }
+    //    delta2 = (bin_BW * (1.75 * (bin3 - bin1)) / (bin1 + bin2 + bin3));
+        delta2 = (bin_BW * (1.36 * (bin3 - bin1)) / (bin1 + bin2 + bin3));
+        if(delta2 > bin_BW) delta2 = 0.0;
+        delta = delta1 + delta2;
 
-    // make 10 frequency measurements and after that take the lowpass filtered frequency to tune to
+        if(ts.dmod_mode == DEMOD_CW)
+        { // only add offset, if in CW mode, not in AM/SAM etc.
+            const float32_t cw_offset = (ts.cw_lsb?1.0:-1.0)*(float32_t)ts.cw_sidetone_freq;
+            delta = delta + cw_offset;
+        }
 
-    help_freq = help_freq + delta;
-    // do we need a lowpass filter?
-    help_freq = 0.2 * help_freq + 0.8 * freq_old;
-    ads.snap_carrier_freq = (ulong) (help_freq);
-    freq_old = help_freq;
+        if(ts.dmod_mode == DEMOD_DIGI && ts.digital_mode == DigitalMode_BPSK)
+        {
+            if(ts.digi_lsb)
+            {
+                delta = delta + PSK_OFFSET; //
+            }
+            else
+            {
+                delta = delta - PSK_OFFSET; //
+            }
+        }
 
-	static uint8_t snap_counter = 0;
+        // make 10 frequency measurements and after that take the lowpass filtered frequency to tune to
+
+        help_freq = help_freq + delta;
+        // do we need a lowpass filter?
+        help_freq = 0.2 * help_freq + 0.8 * freq_old;
+        ads.snap_carrier_freq = (ulong) (help_freq);
+        freq_old = help_freq;
+
+        static uint8_t snap_counter = 0;
 #if	defined(STM32F7) || defined(STM32H7)
-	const int SNAP_COUNT_MAX = 10;
+        const int SNAP_COUNT_MAX = 10;
 #else
-	const int SNAP_COUNT_MAX = 6;
+        const int SNAP_COUNT_MAX = 6;
 #endif
-    if(sc.snap == true)
-    {
-    	snap_counter++;
-    	if(snap_counter >= SNAP_COUNT_MAX) // take low pass filtered 6 freq measurements
-    	{
-    		// tune to frequency
-            // set frequency of Si570 with 4 * dialfrequency
-            df.tune_new = help_freq;
-    		// reset counter
-    		snap_counter = 0;
-    		sc.snap = false;
-    	}
+        if(sc.snap == true)
+        {
+            snap_counter++;
+            if(snap_counter >= SNAP_COUNT_MAX) // take low pass filtered 6 freq measurements
+            {
+                // tune to frequency
+                // set frequency of Si570 with 4 * dialfrequency
+                df.tune_new = help_freq;
+                // reset counter
+                snap_counter = 0;
+                sc.snap = false;
+            }
+        }
+        // graphical TUNE HELPER display
+        UiSpectrum_CwSnapDisplay (delta);
     }
-    // graphical TUNE HELPER display
-    UiSpectrum_CwSnapDisplay (delta);
 
 	}
 }

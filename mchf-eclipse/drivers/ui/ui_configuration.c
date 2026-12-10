@@ -146,10 +146,10 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
     { ConfigEntry_UInt8, EEPROM_DSP_MODE,&ts.dsp.active,0,0,255},
 	{ ConfigEntry_UInt8, EEPROM_DSP_NR_STRENGTH,&ts.dsp.nr_strength,DSP_NR_STRENGTH_DEFAULT,0, DSP_NR_STRENGTH_MAX},
 #ifdef USE_ALTERNATE_NR
-	// these are signed values whose range does not include -1 (value of an unused EEPROM location), so the defaults are loaded for new locations
-	{ ConfigEntry_Int16, EEPROM_NR_SMOOTH_THRESHOLD,&NR2.power_threshold_int,NR_SMOOTH_THRESH_DEFAULT,NR_SMOOTH_THRESH_MIN,NR_SMOOTH_THRESH_MAX},
-	{ ConfigEntry_Int16, EEPROM_NR_SMOOTH_WIDTH,&NR2.width,NR_SMOOTH_WIDTH_DEFAULT,NR_SMOOTH_WIDTH_MIN,NR_SMOOTH_WIDTH_MAX},
-	{ ConfigEntry_Int16, EEPROM_NR_ASNR,&NR2.asnr,NR_ASNR_DEFAULT,NR_ASNR_MIN,NR_ASNR_MAX},
+    // these are signed values whose range does not include -1 (value of an unused EEPROM location), so the defaults are loaded for new locations
+    { ConfigEntry_Int16, EEPROM_NR_SMOOTH_THRESHOLD,&NR2.power_threshold_int,NR_SMOOTH_THRESH_DEFAULT,NR_SMOOTH_THRESH_MIN,NR_SMOOTH_THRESH_MAX},
+    { ConfigEntry_Int16, EEPROM_NR_SMOOTH_WIDTH,&NR2.width,NR_SMOOTH_WIDTH_DEFAULT,NR_SMOOTH_WIDTH_MIN,NR_SMOOTH_WIDTH_MAX},
+    { ConfigEntry_Int16, EEPROM_NR_ASNR,&NR2.asnr,NR_ASNR_DEFAULT,NR_ASNR_MIN,NR_ASNR_MAX},
 #endif
 
 #ifdef OBSOLETE_NR
@@ -278,15 +278,15 @@ const ConfigEntryDescriptor ConfigEntryInfo[] =
 	{ ConfigEntry_UInt16, EEPROM_NUMBER_OF_ENTRIES,&number_of_entries_cur_fw,EEPROM_FIRST_UNUSED,EEPROM_FIRST_UNUSED,EEPROM_FIRST_UNUSED},
 	{ ConfigEntry_UInt16, EEPROM_DSP_MODE_MASK,&ts.dsp.mode_mask,DSP_SWITCH_MODEMASK_ENABLE_DEFAULT,DSP_SWITCH_MODEMASK_ENABLE_DSPOFF,DSP_SWITCH_MODEMASK_ENABLE_MASK},
     { ConfigEntry_UInt8, EEPROM_ENABLE_PTT_RTS,&ts.enable_ptt_rts,0,0,1},
-	{ ConfigEntry_Int32_16, EEPROM_CW_DECODER_THRESH,&cw_decoder_config.thresh,CW_DECODER_THRESH_DEFAULT,CW_DECODER_THRESH_AUTO,CW_DECODER_THRESH_MAX}, // NO INT DEFAULT PROBLEM
+    { ConfigEntry_Int32_16, EEPROM_CW_DECODER_THRESH,&cw_decoder_config.thresh,CW_DECODER_THRESH_DEFAULT,CW_DECODER_THRESH_AUTO,CW_DECODER_THRESH_MAX}, // NO INT DEFAULT PROBLEM
 	{ ConfigEntry_Int32_16, EEPROM_CW_DECODER_BLOCKSIZE,&cw_decoder_config.blocksize,CW_DECODER_BLOCKSIZE_DEFAULT,CW_DECODER_BLOCKSIZE_MIN,CW_DECODER_BLOCKSIZE_MAX}, // NO INT DEFAULT PROBLEM
 	{ ConfigEntry_UInt8x2, EEPROM_SMETER_ALPHAS,&sm.config.alphaCombined,CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_ATTACK_DEFAULT, SMETER_ALPHA_DECAY_DEFAULT), CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_MIN, SMETER_ALPHA_MIN), CONFIG_UINT8x2_COMBINE(SMETER_ALPHA_MAX,SMETER_ALPHA_MAX) },
     { ConfigEntry_UInt8, EEPROM_VSWR_PROTECTION_THRESHOLD,&ts.vswr_protection_threshold,1,1,10},
 	{ ConfigEntry_UInt16, EEPROM_EXPFLAGS1,&ts.expflags1,EXPFLAGS1_CONFIG_DEFAULT,0,0xffff},
-	{ ConfigEntry_UInt8, EEPROM_DYN_TUNE_ACCEL,&ts.dyn_tune_accel,DYN_TUNE_ACCEL_DEFAULT,DYN_TUNE_ACCEL_MIN,DYN_TUNE_ACCEL_MAX},
-	{ ConfigEntry_UInt8, EEPROM_DYN_TUNE_ACCEL_CW,&ts.dyn_tune_accel_cw,DYN_TUNE_ACCEL_CW_DEFAULT,DYN_TUNE_ACCEL_MIN,DYN_TUNE_ACCEL_MAX},
-	{ ConfigEntry_UInt8, EEPROM_VFO_STEPS_500_5K,&ts.vfo_steps_500_5k,1,0,1},
-	{ ConfigEntry_UInt8, EEPROM_LCD_BRIGHTNESS,&ts.lcd_backlight_brightness,LCD_DIMMING_LEVEL_MIN,LCD_DIMMING_LEVEL_MIN,LCD_DIMMING_LEVEL_MAX},
+    { ConfigEntry_UInt8, EEPROM_DYN_TUNE_ACCEL,&ts.dyn_tune_accel,DYN_TUNE_ACCEL_DEFAULT,DYN_TUNE_ACCEL_MIN,DYN_TUNE_ACCEL_MAX},
+    { ConfigEntry_UInt8, EEPROM_DYN_TUNE_ACCEL_CW,&ts.dyn_tune_accel_cw,DYN_TUNE_ACCEL_CW_DEFAULT,DYN_TUNE_ACCEL_MIN,DYN_TUNE_ACCEL_MAX},
+    { ConfigEntry_UInt8, EEPROM_VFO_STEPS_500_5K,&ts.vfo_steps_500_5k,1,0,1},
+    { ConfigEntry_UInt8, EEPROM_LCD_BRIGHTNESS,&ts.lcd_backlight_brightness,LCD_DIMMING_LEVEL_MIN,LCD_DIMMING_LEVEL_MIN,LCD_DIMMING_LEVEL_MAX},
 	{ ConfigEntry_UInt16, EEPROM_CW_DECODER_FLAGS,&cw_decoder_config.flags,CW_DECODER_FLAGS_DEFAULT,0,0x7fff},
     { ConfigEntry_UInt8, EEPROM_BAND_REGION, &bandinfo_idx, BAND_INFO_SET_DEFAULT, 0, 0x7f}, // we need to validate the range later as we cannot do it here due to C shortcomings
 	
