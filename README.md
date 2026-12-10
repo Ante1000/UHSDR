@@ -47,6 +47,7 @@
 - No changes to the TX path.
 - Flashing does not touch the existing EEPROM settings/calibration.
 <br>
+Latest version of the firmware can be downloaded here: 
 <br>
 <div align="center"><h1><b>The UHSDR Project</b></h1></div>
 
